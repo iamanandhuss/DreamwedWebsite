@@ -183,9 +183,9 @@ const TrivandrumOffer = () => {
       regularPrice: "1,30,000",
       offerPrice: "1,10,000",
       bonus: "LIMITED TIME OFFER",
-      bonusDesc: "Save ₹20,000! Ultimate luxury package with helicam, custom album boxes, and complete dual-side coverage.",
+      bonusDesc: "Save ₹20,000! Ultimate luxury package with 2 × 100-Pages albums, helicam, custom album boxes, and complete dual-side coverage.",
       quoteMalayalam: "“ ചില നിമിഷങ്ങൾ എന്നും ഓർമ്മയിൽ സൂക്ഷിക്കാൻ ഉള്ളതാണ് ”",
-      specialBanner: "Free Premium Pre-Wedding Photography & Video | Free Candid Wedding Photography | Free Candid Wedding Videography | Reels | Edited Photos For Social Media",
+      specialBanner: "Free Premium Pre-Wedding Photography & Video | Free Candid Wedding Photography & Videography | 2 × 100-Pages Premium Albums | Reels | Edited Photos For Social Media",
       images: ["/luxury_110k_1.jpg", "/luxury_110k_2.jpg", "/luxury_110k_3.jpg", "/luxury_110k_4.jpg"],
       imagePositions: ["center 70%", "center 28%", "center 28%", "center 28%"],
       details: [
@@ -2397,12 +2397,22 @@ const TrivandrumOffer = () => {
                         <span>🎁 What's Included ({pack.details ? pack.details.length : 0} Inclusions):</span>
                       </div>
                       <ul className="grid grid-cols-1 gap-2.5">
-                        {pack.details && pack.details.map((item, index) => (
-                          <li key={index} className="flex gap-2.5 items-start text-xs text-zinc-600 hover:text-zinc-900 transition-colors">
-                            <CheckCircle size={15} className="text-[#1e3f20] shrink-0 mt-0.5" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
+                        {pack.details && pack.details.map((item, index) => {
+                          const isAlbumHighlight = item.toLowerCase().includes("100-pages");
+                          return (
+                            <li
+                              key={index}
+                              className={`flex gap-2.5 items-start text-xs transition-colors ${
+                                isAlbumHighlight
+                                  ? "font-semibold text-[#8c6a23] bg-amber-50/70 border border-amber-200/70 rounded-xl px-2.5 py-1.5"
+                                  : "text-zinc-600 hover:text-zinc-900"
+                              }`}
+                            >
+                              <CheckCircle size={15} className={`${isAlbumHighlight ? "text-[#b4975a]" : "text-[#1e3f20]"} shrink-0 mt-0.5`} />
+                              <span>{item}</span>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
 

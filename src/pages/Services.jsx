@@ -77,8 +77,8 @@ const weddingPlans = [
     modalTag: "Signature Luxury",
     subtitle: "4-CAMERA DUAL-SIDE LUXURY COVERAGE",
     quoteMalayalam: "“ ചില നിമിഷങ്ങൾ എന്നും ഓർമ്മയിൽ സൂക്ഷിക്കാൻ ഉള്ളതാണ് ”",
-    specialBanner: "Free Premium Pre-Wedding Photography & Video | Free Candid Wedding Photography | Free Candid Wedding Videography | Reels | Edited Photos For Social Media",
-    preweddingOffer: "FREE PRE-WEDDING VIDEO + DRONE + 2 CUSTOM ALBUM BOXES",
+    specialBanner: "Free Premium Pre-Wedding Photography & Video | Free Candid Wedding Photography & Videography | 2 × 100-Pages Premium Albums | Reels | Edited Photos For Social Media",
+    preweddingOffer: "FREE PRE-WEDDING VIDEO + DRONE + 2 × 100-PAGES ALBUMS & BOXES",
     desc: "Our ultimate dual-side wedding collection. Features comprehensive 4-camera coverage, drone photography, 2 handcrafted 100-page albums with album bags & custom boxes (one for bride and one for groom), 2 mini albums, 4 wall frames, 2 calendars, and 2 pendrives.",
     setup: "2 Photographers + 2 Videographers + Drone + 2 Custom Album Boxes",
     images: ["/luxury_110k_1.jpg", "/luxury_110k_2.jpg", "/luxury_110k_3.jpg", "/luxury_110k_4.jpg"],
@@ -471,6 +471,14 @@ const Services = () => {
                   {plan.shareId === "pkgWeddingBasicCard" ? "Save 44%" : 
                    plan.shareId === "pkgWeddingPreCard" ? "Save 27%" : "Save 12%"}
                 </span>
+              </span>
+            </div>
+          )}
+          
+          {plan.shareId === "pkgLuxuryCard" && (
+            <div className="mb-5 text-center select-none">
+              <span className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300/60 px-3 py-1.5 rounded-full text-[10px] font-bold text-amber-900">
+                📖 Includes 2 × 100-Pages Premium &amp; Mini Albums
               </span>
             </div>
           )}
@@ -987,14 +995,26 @@ const Services = () => {
                         Complete Deliverables (Scroll for all {plan.features ? plan.features.length : 0} items 👇):
                       </span>
                       <div className="space-y-3">
-                        {plan.features && plan.features.map((item, index) => (
-                          <div key={index} className="flex items-start gap-3 text-xs text-zinc-600 font-light leading-relaxed">
-                            <span className="w-4.5 h-4.5 rounded-full bg-[#1e3f20]/10 text-[#1e3f20] flex items-center justify-center shrink-0 mt-0.5">
-                              <Check size={10} strokeWidth={3} />
-                            </span>
-                            {item}
-                          </div>
-                        ))}
+                        {plan.features && plan.features.map((item, index) => {
+                          const isAlbumHighlight = item.toLowerCase().includes("100-pages");
+                          return (
+                            <div
+                              key={index}
+                              className={`flex items-start gap-3 text-xs leading-relaxed ${
+                                isAlbumHighlight ? "font-semibold text-[#8c6a23]" : "text-zinc-600 font-light"
+                              }`}
+                            >
+                              <span
+                                className={`w-4.5 h-4.5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                                  isAlbumHighlight ? "bg-[#b4975a]/20 text-[#8c6a23]" : "bg-[#1e3f20]/10 text-[#1e3f20]"
+                                }`}
+                              >
+                                <Check size={10} strokeWidth={3} />
+                              </span>
+                              {item}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 

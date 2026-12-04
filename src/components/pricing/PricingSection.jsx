@@ -109,7 +109,8 @@ const weddingPlans = [
     modalTag: "Signature Luxury",
     subtitle: "4-CAMERA DUAL-SIDE LUXURY COVERAGE",
     quoteMalayalam: "“ ചില നിമിഷങ്ങൾ എന്നും ഓർമ്മയിൽ സൂക്ഷിക്കാൻ ഉള്ളതാണ് ”",
-    specialBanner: "Free Premium Pre-Wedding Photography & Video | Free Candid Wedding Photography | Free Candid Wedding Videography | Reels | Edited Photos For Social Media",
+    specialBanner: "Free Premium Pre-Wedding Photography & Video | Free Candid Wedding Photography & Videography | 2 × 100-Pages Premium Albums | Reels | Edited Photos For Social Media",
+    albumHighlight: "📖 2 × 100-Pages Albums",
     weCover: [
       "4 Camera Wedding Coverage (Full Dual Side Coverage)",
       "Free Pre-Wedding (Photo + Video)",
@@ -143,7 +144,7 @@ const weddingPlans = [
       "Glossy / Matte Finish",
       "Candid Photos Included"
     ],
-    preweddingOffer: "FREE PRE-WEDDING VIDEO + DRONE + 2 CUSTOM ALBUM BOXES",
+    preweddingOffer: "FREE PRE-WEDDING VIDEO + DRONE + 2 × 100-PAGES ALBUMS & BOXES",
     desc: "Our ultimate dual-side wedding collection. Features comprehensive 4-camera coverage, drone photography, 2 handcrafted 100-page albums with album bags & custom boxes (one for bride and one for groom), 2 mini albums, 4 wall frames, 2 calendars, and 2 pendrives.",
     setup: "2 Photographers + 2 Videographers + Drone + 2 Custom Album Boxes",
     images: ["/luxury_110k_1.jpg", "/luxury_110k_2.jpg", "/luxury_110k_3.jpg", "/luxury_110k_4.jpg"],
@@ -641,6 +642,12 @@ const PricingSection = () => {
                   {getOfferTag(plan.preweddingOffer)}
                 </span>
               )}
+              {plan.albumHighlight && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[8.5px] font-bold"
+                  style={{ background: "rgba(139,34,44,0.08)", border: "1px solid rgba(139,34,44,0.25)", color: "#8B222C" }}>
+                  {plan.albumHighlight}
+                </span>
+              )}
               {chipFeatures.map((f, i) => (
                 <span key={i}
                   className="inline-flex items-center px-2.5 py-1 rounded-full text-[8.5px] font-medium"
@@ -1068,12 +1075,26 @@ const PricingSection = () => {
                         </span>
                       </div>
                       <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-zinc-700 pt-1">
-                        {activePlan.whatBothGet.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0 mt-1.5" />
-                            <span className="leading-snug">{item}</span>
-                          </li>
-                        ))}
+                        {activePlan.whatBothGet.map((item, idx) => {
+                          const isAlbumHighlight = item.toLowerCase().includes("100-pages");
+                          return (
+                            <li
+                              key={idx}
+                              className={`flex items-start gap-2 ${
+                                isAlbumHighlight
+                                  ? "bg-amber-50/90 border border-amber-300/70 rounded-xl px-2.5 py-1.5 font-semibold text-amber-950 shadow-2xs"
+                                  : ""
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${
+                                  isAlbumHighlight ? "bg-[#b4975a]" : "bg-emerald-600"
+                                }`}
+                              />
+                              <span className="leading-snug">{item}</span>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )}
@@ -1085,12 +1106,20 @@ const PricingSection = () => {
                         📖 Wedding Album Specifications
                       </span>
                       <ul className="grid grid-cols-2 gap-2 text-xs text-zinc-700">
-                        {activePlan.albumSpecs.map((item, idx) => (
-                          <li key={idx} className="flex items-center gap-2 font-medium">
-                            <span className="text-amber-600 font-bold">✓</span>
-                            <span>{item}</span>
-                          </li>
-                        ))}
+                        {activePlan.albumSpecs.map((item, idx) => {
+                          const isPagesHighlight = item.toLowerCase().includes("100 pages");
+                          return (
+                            <li
+                              key={idx}
+                              className={`flex items-center gap-2 ${
+                                isPagesHighlight ? "font-bold text-amber-900" : "font-medium"
+                              }`}
+                            >
+                              <span className="text-amber-600 font-bold">✓</span>
+                              <span>{item}</span>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )}
@@ -1222,7 +1251,10 @@ const PricingSection = () => {
                     </span>
                     <div className="space-y-3">
                       {activePlan.features.map((item, index) => {
-                        const isFree = item.toLowerCase().includes("free") || item.toLowerCase().includes("pre-wedding");
+                        const isFree =
+                          item.toLowerCase().includes("free") ||
+                          item.toLowerCase().includes("pre-wedding") ||
+                          item.toLowerCase().includes("100-pages");
                         return (
                           <div key={index} className={`flex items-start gap-3 text-xs leading-relaxed ${
                             isFree ? "font-semibold text-[#A99268]" : "text-zinc-600 font-light"
