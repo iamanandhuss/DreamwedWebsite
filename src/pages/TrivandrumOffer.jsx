@@ -196,8 +196,8 @@ const TrivandrumOffer = () => {
         "Candid Wedding Photography & Videography",
         "4-Camera Wedding Coverage (Full Dual Side)",
         "Helicam (Drone) Aerial Coverage",
-        "2 80-Pages Premium Albums with Handcrafted Album Boxes & Bags (1 for Bride & 1 for Groom)",
-        "2 80-Pages Mini Albums (1 for Bride & 1 for Groom)",
+        "2 100-Pages Premium Albums with Handcrafted Album Boxes & Bags (1 for Bride & 1 for Groom)",
+        "2 100-Pages Mini Albums (1 for Bride & 1 for Groom)",
         "Full HD Wedding Video with Candid",
         "Cinematic Highlights Film & Instagram Reels",
         "4 Wall Frames (2 for Bride & 2 for Groom)",
@@ -206,7 +206,7 @@ const TrivandrumOffer = () => {
         "Glossy / Matte Album Finish with Candid Photos Included",
         "Edited Photos & High-speed Pendrive Backup"
       ],
-      description: "Our ultimate dual-side wedding collection. Features comprehensive 4-camera coverage, drone photography, 2 handcrafted 80-page albums with album bags & custom boxes (one for bride and one for groom), 2 mini albums, 4 wall frames, 2 calendars, and 2 pendrives."
+      description: "Our ultimate dual-side wedding collection. Features comprehensive 4-camera coverage, drone photography, 2 handcrafted 100-page albums with album bags & custom boxes (one for bride and one for groom), 2 mini albums, 4 wall frames, 2 calendars, and 2 pendrives."
     }
   ];
 
