@@ -176,12 +176,13 @@ export const SREENIDHI_SAMPLE_PROPOSAL = {
 };
 
 export default function DigitalProposal() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { id: paramId } = useParams();
 
   // Proposal State
   const [proposal, setProposal] = useState(PARVATHY_SAMPLE_PROPOSAL);
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(() => searchParams.get("edit") === "true");
+  const [proposalSearch, setProposalSearch] = useState("");
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [activePhotoSlot, setActivePhotoSlot] = useState(null);
   const [alignModalOpen, setAlignModalOpen] = useState(false);
@@ -191,8 +192,111 @@ export default function DigitalProposal() {
   const [toastMessage, setToastMessage] = useState("");
   const [isAiProcessing, setIsAiProcessing] = useState(false);
 
+  /** Build a normalized proposal object from a Budget Tracker / Dreamwed Office record */
+  const buildProposalFromBudget = (temp, fallbackClient, fallbackPrice, fallbackLoc, fallbackDate, fallbackId) => {
+    const mappedEvents = buildEventsFromTrackerData(temp);
+    const hasPrewed = (temp.stdPhotoCharge > 0) || (temp.stdVideoCharge > 0) || (temp.stdPhotoQty > 0) ||
+      mappedEvents.some(e => e.title.toLowerCase().includes("pre-wedding") || e.title.toLowerCase().includes("prewedding") || e.title.toLowerCase().includes("save the date"));
+
+    const leafs = temp.albumLeafs || 40;
+    const albumsList = [
+      { tag: "INCLUDED", title: `${temp.albumQty || 1} x Premium Layflat Main Album (${leafs} Leafs / ${leafs * 2} Pages)`, desc: "Archival matte paper, custom embossed presentation box" },
+      { tag: "INCLUDED", title: "Miniature Copy of Main Album for Parents", desc: `${leafs * 2} Pages companion replica album` }
+    ];
+
+    if (hasPrewed) {
+      albumsList.push({
+        tag: "INCLUDED",
+        title: "Pre-Wedding Save the Date Shoot (Photo & Video)",
+        desc: "High-resolution edited master photographs & cinematic video session"
+      });
+    }
+
+    return {
+      ...PARVATHY_SAMPLE_PROPOSAL,
+      id: temp.id || fallbackId || "proposal_" + (temp.clientName || fallbackClient || "custom").toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+      clientName: temp.clientName || fallbackClient || "Dr. Sreehari .B",
+      eventDate: temp.date || fallbackDate || "December 3, 2026 & December 5, 2026",
+      venue: temp.location || fallbackLoc || "Kottarakara",
+      price: temp.packagePrice ? Number(temp.packagePrice).toLocaleString("en-IN") : (fallbackPrice || "64,999"),
+      addons: temp.droneCharge > 0 ? ["Aerial Drone (Helicam) Coverage"] : ["Standard Package"],
+      events: mappedEvents,
+      deliverables: {
+        albums: albumsList,
+        films: [
+          { tag: "INCLUDED", title: "4K/HD Cinematic Highlights Video Film", desc: "5-7 mins narrative video film" },
+          { tag: "INCLUDED", title: "Full HD Wedding Video Film (Traditional Document)", desc: "Complete ceremony document" },
+          { tag: "INCLUDED", title: "All Raw & High-Resolution Edited Images", desc: "Digital Master Collection" },
+          { tag: "INCLUDED", title: "High-Speed USB Pen Drive + Online Digital Link", desc: "Direct Cloud Gallery" }
+        ],
+        complimentary: [
+          { tag: "GIFT", title: "2 x Premium Wall Frames (12x18 inches)", desc: "Silk matte wooden finish" },
+          { tag: "GIFT", title: "2 x Cinematic Reels (Instagram-Ready)", desc: "Vertical reels format" },
+          { tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" }
+        ]
+      }
+    };
+  };
+
+  /** Gather all saved & office proposals into a single deduplicated list */
+  const collectAllAvailableProposals = () => {
+    let saved = [];
+    try {
+      saved = JSON.parse(
+        (localStorage.getItem("dreamwed_vip_proposals_list") || "[]")
+          .replace(/"\/images\//g, '"./images/')
+          .replace(/"\/videos\//g, '"./videos/')
+      );
+    } catch (e) {
+      saved = [];
+    }
+
+    const combined = Array.isArray(saved) ? [...saved] : [];
+
+    // Ensure built-in sample proposals exist if not already saved
+    [SREENIDHI_SAMPLE_PROPOSAL, PARVATHY_SAMPLE_PROPOSAL].forEach((sample) => {
+      if (!combined.some(p => p.id === sample.id || p.clientName?.toLowerCase() === sample.clientName?.toLowerCase())) {
+        combined.push(sample);
+      }
+    });
+
+    // Also include existing Dreamwed Office budgets (vows_and_values_events) not yet in saved proposals
+    try {
+      const officeEvents = JSON.parse(localStorage.getItem("vows_and_values_events") || "[]");
+      if (Array.isArray(officeEvents)) {
+        officeEvents.forEach((ev) => {
+          const alreadyExists = combined.some(
+            (p) => (p.id && ev.id && p.id === ev.id) ||
+                   (p.clientName && ev.clientName && p.clientName.toLowerCase() === ev.clientName.toLowerCase())
+          );
+          if (!alreadyExists && ev.clientName) {
+            combined.push(buildProposalFromBudget(ev));
+          }
+        });
+      }
+    } catch (e) {
+      console.warn("Could not read office events for proposal library:", e);
+    }
+
+    return combined;
+  };
+
+  const normalizeProposalPhotos = (prop) => ({
+    ...prop,
+    photos: {
+      ...DEFAULT_PHOTOS,
+      ...(prop.photos || {}),
+      coverAlign: prop.photos?.coverAlign || { x: 50, y: 50, scale: 100 },
+      bannerAlign: prop.photos?.bannerAlign || { x: 50, y: 30, scale: 100 },
+      philosophyAlign: prop.photos?.philosophyAlign || { x: 50, y: 50, scale: 100 }
+    }
+  });
+
   // Load proposal from localStorage or URL
   useEffect(() => {
+    if (searchParams.get("edit") === "true") {
+      setEditMode(true);
+    }
     async function loadProposal() {
       try {
         const targetId = paramId || searchParams.get("id");
@@ -216,84 +320,45 @@ export default function DigitalProposal() {
         let tempProposal = null;
         if (tempJson) {
           try {
-            const temp = typeof tempJson === "string" 
+            const temp = typeof tempJson === "string"
               ? JSON.parse(tempJson.replace(/"\/images\//g, '"./images/').replace(/"\/videos\//g, '"./videos/'))
               : tempJson;
 
             if (temp.clientName || clientQuery) {
-              const mappedEvents = buildEventsFromTrackerData(temp);
-
-              const hasPrewed = (temp.stdPhotoCharge > 0) || (temp.stdVideoCharge > 0) || (temp.stdPhotoQty > 0) ||
-                mappedEvents.some(e => e.title.toLowerCase().includes("pre-wedding") || e.title.toLowerCase().includes("prewedding") || e.title.toLowerCase().includes("save the date"));
-
-              const albumsList = [
-                { tag: "INCLUDED", title: `${temp.albumQty || 1} x Premium Layflat Main Album (${temp.albumLeafs || 40} Leafs / ${(temp.albumLeafs || 40) * 2} Pages)`, desc: "Archival matte paper, custom embossed presentation box" },
-                { tag: "INCLUDED", title: "Miniature Copy of Main Album for Parents", desc: "80 Pages companion replica album" }
-              ];
-
-              if (hasPrewed) {
-                albumsList.push({
-                  tag: "INCLUDED",
-                  title: "Pre-Wedding Save the Date Shoot (Photo & Video)",
-                  desc: "High-resolution edited master photographs & cinematic video session"
-                });
-              }
-
-              tempProposal = {
-                ...PARVATHY_SAMPLE_PROPOSAL,
-                id: temp.id || targetId || "proposal_custom",
-                clientName: temp.clientName || clientQuery || "Dr. Sreehari .B",
-                eventDate: temp.date || wdateParam || "December 3, 2026 & December 5, 2026",
-                venue: temp.location || locParam || "Kottarakara",
-                price: temp.packagePrice ? Number(temp.packagePrice).toLocaleString("en-IN") : (priceParam || "64,999"),
-                addons: temp.droneCharge > 0 ? ["Aerial Drone (Helicam) Coverage"] : ["Standard Package"],
-                events: mappedEvents,
-                deliverables: {
-                  albums: albumsList,
-                  films: [
-                    { tag: "INCLUDED", title: "4K/HD Cinematic Highlights Video Film", desc: "5-7 mins narrative video film" },
-                    { tag: "INCLUDED", title: "Full HD Wedding Video Film (Traditional Document)", desc: "Complete ceremony document" },
-                    { tag: "INCLUDED", title: "All Raw & High-Resolution Edited Images", desc: "Digital Master Collection" },
-                    { tag: "INCLUDED", title: "High-Speed USB Pen Drive + Online Digital Link", desc: "Direct Cloud Gallery" }
-                  ],
-                  complimentary: [
-                    { tag: "GIFT", title: "2 x Premium Wall Frames (12x18 inches)", desc: "Silk matte wooden finish" },
-                    { tag: "GIFT", title: "2 x Cinematic Reels (Instagram-Ready)", desc: "Vertical reels format" },
-                    { tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" }
-                  ]
-                }
-              };
+              tempProposal = buildProposalFromBudget(temp, clientQuery, priceParam, locParam, wdateParam, targetId);
             }
           } catch (e) {
             console.warn("Could not parse temp_proposal_data:", e);
           }
         }
 
-        let savedList = JSON.parse(
-          (localStorage.getItem("dreamwed_vip_proposals_list") || "[]")
-            .replace(/"\/images\//g, '"./images/')
-            .replace(/"\/videos\//g, '"./videos/')
-        );
+        let savedList = collectAllAvailableProposals();
 
-        // Ensure Sreenidhi is always available in savedList
-        if (!savedList.some(p => p.id === "proposal_sreenidhi" || p.clientName?.toLowerCase().includes("sreenidhi"))) {
-          savedList = [SREENIDHI_SAMPLE_PROPOSAL, ...savedList];
-          try {
+        // Persist Sreenidhi default if not saved yet
+        try {
+          if (!localStorage.getItem("dreamwed_vip_proposals_list")) {
             localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(savedList));
-          } catch(e){}
-        }
+          }
+        } catch(e){}
 
         let matched = null;
 
-        // If coming directly from budget tracker, prioritize tempProposal with latest events and pricing
+        // If coming directly from budget tracker, preserve existing saved custom edits/photos if present, or use budget payload
         if (isFromTracker && tempProposal) {
           const existing = savedList.find(
             (p) => p.id === tempProposal.id || p.clientName?.toLowerCase() === tempProposal.clientName?.toLowerCase()
           );
-          if (existing && existing.photos) {
-            tempProposal.photos = { ...DEFAULT_PHOTOS, ...existing.photos };
+          if (existing) {
+            matched = {
+              ...existing,
+              price: tempProposal.price || existing.price,
+              venue: tempProposal.venue || existing.venue,
+              eventDate: tempProposal.eventDate || existing.eventDate,
+              photos: { ...DEFAULT_PHOTOS, ...(existing.photos || {}) }
+            };
+          } else {
+            matched = tempProposal;
           }
-          matched = tempProposal;
         } else {
           if (targetId) {
             matched = savedList.find((p) => p.id === targetId);
@@ -323,26 +388,9 @@ export default function DigitalProposal() {
         }
 
       if (matched) {
-        const photos = {
-          ...DEFAULT_PHOTOS,
-          ...(matched.photos || {}),
-          coverAlign: matched.photos?.coverAlign || { x: 50, y: 50, scale: 100 },
-          bannerAlign: matched.photos?.bannerAlign || { x: 50, y: 30, scale: 100 },
-          philosophyAlign: matched.photos?.philosophyAlign || { x: 50, y: 50, scale: 100 }
-        };
-        matched.photos = photos;
-        setProposal(matched);
+        setProposal(normalizeProposalPhotos(matched));
       } else {
-        const defaultProp = {
-          ...PARVATHY_SAMPLE_PROPOSAL,
-          photos: {
-            ...DEFAULT_PHOTOS,
-            coverAlign: { x: 50, y: 50, scale: 100 },
-            bannerAlign: { x: 50, y: 30, scale: 100 },
-            philosophyAlign: { x: 50, y: 50, scale: 100 }
-          }
-        };
-        setProposal(defaultProp);
+        setProposal(normalizeProposalPhotos(PARVATHY_SAMPLE_PROPOSAL));
       }
     } catch (e) {
       console.warn("Could not load stored proposal, using default:", e);
@@ -650,18 +698,28 @@ export default function DigitalProposal() {
     });
   };
 
-  const updateDeliverableItem = (category, idx, value) => {
+  const updateDeliverableItem = (category, idx, value, field = "title") => {
     setProposal((prev) => {
       const newDeliv = { ...(prev.deliverables || {}) };
       const list = [...(newDeliv[category] || [])];
       if (typeof list[idx] === "string") {
-        list[idx] = value;
+        list[idx] = field === "desc" ? { tag: "INCLUDED", title: list[idx], desc: value } : value;
       } else {
-        list[idx] = { ...list[idx], title: value };
+        list[idx] = { ...list[idx], [field]: value };
       }
       newDeliv[category] = list;
       return { ...prev, deliverables: newDeliv };
     });
+  };
+
+  const updateDirectorNoteField = (field, value) => {
+    setProposal((prev) => ({
+      ...prev,
+      directorNote: {
+        ...(prev.directorNote || PARVATHY_SAMPLE_PROPOSAL.directorNote || {}),
+        [field]: value
+      }
+    }));
   };
 
   const addDeliverableItem = (category) => {
@@ -839,12 +897,12 @@ export default function DigitalProposal() {
           {/* Saved Proposals Modal Toggle */}
           <button
             onClick={() => {
-              const saved = JSON.parse(localStorage.getItem("dreamwed_vip_proposals_list") || "[]");
-              setSavedProposalsList(saved);
+              setSavedProposalsList(collectAllAvailableProposals());
+              setProposalSearch("");
               setSavedProposalsModalOpen(true);
             }}
             className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-            title="Browse all saved proposals"
+            title="Browse and edit all saved & existing proposals"
           >
             <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden md:inline">Proposals</span>
@@ -941,9 +999,21 @@ export default function DigitalProposal() {
               </h2>
             </div>
             <div className="hidden sm:block">
-              <span className="px-4 py-2 rounded-2xl bg-black/40 backdrop-blur-md border border-white/20 text-white/90 text-[10px] font-mono tracking-widest uppercase shadow-lg inline-block">
-                PROPOSAL NO: {proposal.proposalNo || proposal.id || "proposal_default"}
-              </span>
+              {editMode ? (
+                <div className="px-3 py-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-amber-400/50 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg flex items-center gap-1.5">
+                  <span>PROPOSAL NO:</span>
+                  <input
+                    type="text"
+                    value={proposal.proposalNo || proposal.id || "proposal_default"}
+                    onChange={(e) => updateField("proposalNo", e.target.value)}
+                    className="bg-black/40 border border-white/20 rounded px-1.5 py-0.5 text-amber-300 font-mono text-[10px] w-32 outline-none"
+                  />
+                </div>
+              ) : (
+                <span className="px-4 py-2 rounded-2xl bg-black/40 backdrop-blur-md border border-white/20 text-white/90 text-[10px] font-mono tracking-widest uppercase shadow-lg inline-block">
+                  PROPOSAL NO: {proposal.proposalNo || proposal.id || "proposal_default"}
+                </span>
+              )}
             </div>
           </div>
 
@@ -1270,10 +1340,20 @@ export default function DigitalProposal() {
                     </button>
                   )}
 
-                  {ev.description && (
-                    <p className="text-xs text-stone-600 leading-relaxed pt-2">
-                      {ev.description}
-                    </p>
+                  {editMode ? (
+                    <textarea
+                      value={ev.description || ""}
+                      onChange={(e) => updateEventField(evIdx, "description", e.target.value)}
+                      placeholder="Event description..."
+                      rows={2}
+                      className="text-xs text-stone-600 leading-relaxed mt-2 bg-amber-50/50 border border-stone-300 rounded px-2 py-1 w-full outline-none resize-none no-print"
+                    />
+                  ) : (
+                    ev.description && (
+                      <p className="text-xs text-stone-600 leading-relaxed pt-2">
+                        {ev.description}
+                      </p>
+                    )
                   )}
                 </div>
               ))}
@@ -1331,31 +1411,42 @@ export default function DigitalProposal() {
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <div className="flex-1">
                         {editMode ? (
-                          <div className="flex items-center gap-1">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={norm.title}
+                                onChange={(e) => updateDeliverableItem("albums", i, e.target.value, "title")}
+                                className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
+                              />
+                              {renderReorderButtons(
+                                () => moveDeliverableItem("albums", i, -1),
+                                () => moveDeliverableItem("albums", i, 1),
+                                i === 0,
+                                i === totalPhysical - 1
+                              )}
+                              <button
+                                onClick={() => removeDeliverableItem("albums", i)}
+                                className="text-red-400 hover:text-red-600 p-0.5 no-print"
+                                title="Delete item"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
                             <input
                               type="text"
-                              value={norm.title}
-                              onChange={(e) => updateDeliverableItem("albums", i, e.target.value)}
-                              className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
+                              value={norm.desc}
+                              onChange={(e) => updateDeliverableItem("albums", i, e.target.value, "desc")}
+                              placeholder="Subtitle / detail..."
+                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none no-print"
                             />
-                            {renderReorderButtons(
-                              () => moveDeliverableItem("albums", i, -1),
-                              () => moveDeliverableItem("albums", i, 1),
-                              i === 0,
-                              i === totalPhysical - 1
-                            )}
-                            <button
-                              onClick={() => removeDeliverableItem("albums", i)}
-                              className="text-red-400 hover:text-red-600 p-0.5 no-print"
-                              title="Delete item"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
                           </div>
                         ) : (
-                          <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                          <>
+                            <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                            {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
+                          </>
                         )}
-                        {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
                       </div>
                     </li>
                   );
@@ -1370,31 +1461,42 @@ export default function DigitalProposal() {
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <div className="flex-1">
                         {editMode ? (
-                          <div className="flex items-center gap-1">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={norm.title}
+                                onChange={(e) => updateDeliverableItem("films", i, e.target.value, "title")}
+                                className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
+                              />
+                              {renderReorderButtons(
+                                () => moveDeliverableItem("films", i, -1),
+                                () => moveDeliverableItem("films", i, 1),
+                                globalIdx === 0,
+                                globalIdx === totalPhysical - 1
+                              )}
+                              <button
+                                onClick={() => removeDeliverableItem("films", i)}
+                                className="text-red-400 hover:text-red-600 p-0.5 no-print"
+                                title="Delete item"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
                             <input
                               type="text"
-                              value={norm.title}
-                              onChange={(e) => updateDeliverableItem("films", i, e.target.value)}
-                              className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
+                              value={norm.desc}
+                              onChange={(e) => updateDeliverableItem("films", i, e.target.value, "desc")}
+                              placeholder="Subtitle / detail..."
+                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none no-print"
                             />
-                            {renderReorderButtons(
-                              () => moveDeliverableItem("films", i, -1),
-                              () => moveDeliverableItem("films", i, 1),
-                              globalIdx === 0,
-                              globalIdx === totalPhysical - 1
-                            )}
-                            <button
-                              onClick={() => removeDeliverableItem("films", i)}
-                              className="text-red-400 hover:text-red-600 p-0.5 no-print"
-                              title="Delete item"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
                           </div>
                         ) : (
-                          <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                          <>
+                            <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                            {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
+                          </>
                         )}
-                        {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
                       </div>
                     </li>
                   );
@@ -1427,31 +1529,42 @@ export default function DigitalProposal() {
                       <Sparkles className="w-4 h-4 text-[#D1A852] shrink-0 mt-0.5" />
                       <div className="flex-1">
                         {editMode ? (
-                          <div className="flex items-center gap-1">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={norm.title}
+                                onChange={(e) => updateDeliverableItem("complimentary", i, e.target.value, "title")}
+                                className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
+                              />
+                              {renderReorderButtons(
+                                () => moveDeliverableItem("complimentary", i, -1),
+                                () => moveDeliverableItem("complimentary", i, 1),
+                                i === 0,
+                                i === compCount - 1
+                              )}
+                              <button
+                                onClick={() => removeDeliverableItem("complimentary", i)}
+                                className="text-red-400 hover:text-red-600 p-0.5 no-print"
+                                title="Delete item"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
                             <input
                               type="text"
-                              value={norm.title}
-                              onChange={(e) => updateDeliverableItem("complimentary", i, e.target.value)}
-                              className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
+                              value={norm.desc}
+                              onChange={(e) => updateDeliverableItem("complimentary", i, e.target.value, "desc")}
+                              placeholder="Subtitle / detail..."
+                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none no-print"
                             />
-                            {renderReorderButtons(
-                              () => moveDeliverableItem("complimentary", i, -1),
-                              () => moveDeliverableItem("complimentary", i, 1),
-                              i === 0,
-                              i === compCount - 1
-                            )}
-                            <button
-                              onClick={() => removeDeliverableItem("complimentary", i)}
-                              className="text-red-400 hover:text-red-600 p-0.5 no-print"
-                              title="Delete item"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
                           </div>
                         ) : (
-                          <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                          <>
+                            <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                            {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
+                          </>
                         )}
-                        {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
                       </div>
                     </li>
                   );
@@ -1529,27 +1642,71 @@ export default function DigitalProposal() {
               <p className="font-serif font-semibold text-base text-[#8C6A23]">
                 Dear {proposal.clientName},
               </p>
-              <p>
-                {proposal.directorNote?.p1 ||
-                  "Your wedding day is not just a schedule of events; it is a tapestry of quiet glances, unchoreographed laughter, and raw emotions. At Dreamwed Stories, we dedicate our lenses to documenting your legacy with a mixture of fine-art photography and cinematic storytelling."}
-              </p>
-              <p>
-                {proposal.directorNote?.p2 ||
-                  "We believe in an unobtrusive approach. We blend into your celebrations, allowing you to live fully in the moment while we capture the fleeting details that standard photography often misses. This digital proposal outlines a tailored collection built specifically for your milestones."}
-              </p>
+              {editMode ? (
+                <>
+                  <textarea
+                    value={
+                      proposal.directorNote?.p1 ??
+                      "Your wedding day is not just a schedule of events; it is a tapestry of quiet glances, unchoreographed laughter, and raw emotions. At Dreamwed Stories, we dedicate our lenses to documenting your legacy with a mixture of fine-art photography and cinematic storytelling."
+                    }
+                    onChange={(e) => updateDirectorNoteField("p1", e.target.value)}
+                    rows={3}
+                    className="w-full text-xs sm:text-sm text-stone-700 bg-amber-50/50 border border-stone-300 rounded p-2 outline-none resize-y no-print"
+                  />
+                  <textarea
+                    value={
+                      proposal.directorNote?.p2 ??
+                      "We believe in an unobtrusive approach. We blend into your celebrations, allowing you to live fully in the moment while we capture the fleeting details that standard photography often misses. This digital proposal outlines a tailored collection built specifically for your milestones."
+                    }
+                    onChange={(e) => updateDirectorNoteField("p2", e.target.value)}
+                    rows={3}
+                    className="w-full text-xs sm:text-sm text-stone-700 bg-amber-50/50 border border-stone-300 rounded p-2 outline-none resize-y no-print"
+                  />
+                </>
+              ) : (
+                <>
+                  <p>
+                    {proposal.directorNote?.p1 ||
+                      "Your wedding day is not just a schedule of events; it is a tapestry of quiet glances, unchoreographed laughter, and raw emotions. At Dreamwed Stories, we dedicate our lenses to documenting your legacy with a mixture of fine-art photography and cinematic storytelling."}
+                  </p>
+                  <p>
+                    {proposal.directorNote?.p2 ||
+                      "We believe in an unobtrusive approach. We blend into your celebrations, allowing you to live fully in the moment while we capture the fleeting details that standard photography often misses. This digital proposal outlines a tailored collection built specifically for your milestones."}
+                  </p>
+                </>
+              )}
 
               {/* Signature Block */}
               <div className="pt-4 flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-full bg-[#B4975A]/15 text-[#8C6A23] font-serif text-sm font-bold flex items-center justify-center shrink-0 border border-[#B4975A]/30">
                   U
                 </div>
-                <div>
-                  <p className="font-serif font-semibold text-xs text-stone-900 leading-none">
-                    {proposal.directorNote?.sign || "Unni Krishnan & Team"}
-                  </p>
-                  <p className="text-stone-400 text-[10px] mt-1 font-mono">
-                    {proposal.directorNote?.role || "Lead Photographer & Director, Dreamwed Stories"}
-                  </p>
+                <div className="flex-1">
+                  {editMode ? (
+                    <div className="space-y-1 no-print">
+                      <input
+                        type="text"
+                        value={proposal.directorNote?.sign ?? "Unni Krishnan & Team"}
+                        onChange={(e) => updateDirectorNoteField("sign", e.target.value)}
+                        className="font-serif font-semibold text-xs text-stone-900 bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={proposal.directorNote?.role ?? "Lead Photographer & Director, Dreamwed Stories"}
+                        onChange={(e) => updateDirectorNoteField("role", e.target.value)}
+                        className="text-stone-500 text-[10px] font-mono bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <p className="font-serif font-semibold text-xs text-stone-900 leading-none">
+                        {proposal.directorNote?.sign || "Unni Krishnan & Team"}
+                      </p>
+                      <p className="text-stone-400 text-[10px] mt-1 font-mono">
+                        {proposal.directorNote?.role || "Lead Photographer & Director, Dreamwed Stories"}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1646,13 +1803,22 @@ export default function DigitalProposal() {
                 <div className="w-6 h-6 rounded-full bg-stone-100 border border-stone-200 text-[#8C6A23] flex items-center justify-center font-mono text-[11px] font-bold shrink-0">
                   2
                 </div>
-                <div>
+                <div className="flex-1">
                   <p className="font-bold text-stone-900">Draft Advance Payment</p>
                   <p className="text-[11px] text-stone-500 mt-0.5">
                     Transfer 10% booking advance to:{" "}
-                    <strong className="text-[#8C6A23] font-mono">
-                      {proposal.upiId || "dreamwedstories@okaxis"}
-                    </strong>
+                    {editMode ? (
+                      <input
+                        type="text"
+                        value={proposal.upiId || "dreamwedstories@okaxis"}
+                        onChange={(e) => updateField("upiId", e.target.value)}
+                        className="text-[#8C6A23] font-mono font-bold bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 outline-none"
+                      />
+                    ) : (
+                      <strong className="text-[#8C6A23] font-mono">
+                        {proposal.upiId || "dreamwedstories@okaxis"}
+                      </strong>
+                    )}
                   </p>
                 </div>
               </div>
@@ -1661,11 +1827,22 @@ export default function DigitalProposal() {
                 <div className="w-6 h-6 rounded-full bg-stone-100 border border-stone-200 text-[#8C6A23] flex items-center justify-center font-mono text-[11px] font-bold shrink-0">
                   3
                 </div>
-                <div>
+                <div className="flex-1">
                   <p className="font-bold text-stone-900">Send WhatsApp Confirmation</p>
                   <p className="text-[11px] text-stone-500 mt-0.5">
                     Click approval button to send booking parameters to our team.
                   </p>
+                  {editMode && (
+                    <div className="flex items-center gap-1.5 mt-1.5 no-print">
+                      <span className="text-[10px] font-mono text-stone-400 uppercase">WhatsApp No:</span>
+                      <input
+                        type="text"
+                        value={proposal.phone || "9995412955"}
+                        onChange={(e) => updateField("phone", e.target.value)}
+                        className="text-[11px] font-mono text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-32 outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1954,7 +2131,7 @@ export default function DigitalProposal() {
       {/* Saved Proposals Modal */}
       {savedProposalsModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 no-print">
-          <div className="bg-stone-900 border border-amber-400/30 rounded-3xl max-w-xl w-full p-6 text-white shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
+          <div className="bg-stone-900 border border-amber-400/30 rounded-3xl max-w-xl w-full p-6 text-white shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-5 h-5 text-amber-400" />
@@ -1970,28 +2147,57 @@ export default function DigitalProposal() {
               </button>
             </div>
 
+            <input
+              type="text"
+              value={proposalSearch}
+              onChange={(e) => setProposalSearch(e.target.value)}
+              placeholder="Search existing proposals by client name, venue, date..."
+              className="w-full px-3.5 py-2 rounded-xl bg-stone-950 border border-stone-700 text-xs text-white placeholder:text-stone-500 focus:border-[#D1A852] outline-none"
+            />
+
             <div className="max-h-96 overflow-y-auto space-y-2.5 pr-1">
-              {savedProposalsList.length === 0 ? (
-                <p className="text-sm text-stone-400 text-center py-6">No saved proposals found yet.</p>
-              ) : (
-                savedProposalsList.map((p, i) => (
+              {(() => {
+                const q = proposalSearch.trim().toLowerCase();
+                const filteredList = savedProposalsList.filter((p) => {
+                  if (!q) return true;
+                  return (
+                    (p.clientName || "").toLowerCase().includes(q) ||
+                    (p.venue || "").toLowerCase().includes(q) ||
+                    (p.eventDate || "").toLowerCase().includes(q)
+                  );
+                });
+
+                const selectAndOpenProposal = (p, enableEdit) => {
+                  const normalized = normalizeProposalPhotos(p);
+                  setProposal(normalized);
+                  localStorage.setItem("active_vip_proposal", JSON.stringify(normalized));
+                  if (normalized.id) {
+                    setSearchParams(enableEdit ? { id: normalized.id, edit: "true" } : { id: normalized.id });
+                  }
+                  if (enableEdit) {
+                    setEditMode(true);
+                  }
+                  setSavedProposalsModalOpen(false);
+                  showToast(enableEdit ? `✏️ Editing proposal for ${p.clientName}!` : `✨ Loaded proposal for ${p.clientName}!`);
+                };
+
+                if (filteredList.length === 0) {
+                  return <p className="text-sm text-stone-400 text-center py-6">No matching proposals found.</p>;
+                }
+
+                return filteredList.map((p, i) => (
                   <div
                     key={p.id || i}
-                    onClick={() => {
-                      setProposal(p);
-                      localStorage.setItem("active_vip_proposal", JSON.stringify(p));
-                      setSavedProposalsModalOpen(false);
-                      showToast(`✨ Loaded proposal for ${p.clientName}!`);
-                    }}
-                    className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                    onClick={() => selectAndOpenProposal(p, false)}
+                    className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                       proposal.id === p.id || proposal.clientName?.toLowerCase() === p.clientName?.toLowerCase()
                         ? "bg-[#D1A852]/20 border-amber-400/60 shadow-md"
                         : "bg-stone-800/60 border-stone-700/60 hover:bg-stone-800 hover:border-stone-600"
                     }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-serif text-base font-medium text-white">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-serif text-base font-medium text-white truncate">
                           {p.clientName || "Unnamed Client"}
                         </h4>
                         {(p.id === "proposal_sreenidhi" || p.clientName?.toLowerCase().includes("sreenidhi")) && (
@@ -2000,21 +2206,35 @@ export default function DigitalProposal() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-stone-400 font-mono">
+                      <p className="text-xs text-stone-400 font-mono truncate">
                         {p.eventDate || "Date TBD"} • {p.venue || "Venue"}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <span className="text-sm font-bold text-amber-400 block font-mono">
-                        ₹{p.price || "Custom"}
-                      </span>
-                      <span className="text-[10px] text-stone-500 font-mono">
-                        {p.events?.length || 0} Events
-                      </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <span className="text-sm font-bold text-amber-400 block font-mono">
+                          ₹{p.price || "Custom"}
+                        </span>
+                        <span className="text-[10px] text-stone-500 font-mono">
+                          {p.events?.length || 0} Events
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          selectAndOpenProposal(p, true);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                        title="Open & Edit this existing proposal"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
                     </div>
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
 
             <button

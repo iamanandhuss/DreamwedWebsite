@@ -516,6 +516,17 @@ const Admin = () => {
     await deleteOfficeBudgetAPI(id);
   };
 
+  /** Sync budget record to temp_proposal_data and open the Digital Proposal editor */
+  const handleOpenProposalFromBudget = (b) => {
+    try {
+      localStorage.setItem("temp_proposal_data", JSON.stringify(b));
+    } catch (e) {
+      console.warn("Could not save temp_proposal_data:", e);
+    }
+    const targetUrl = `/proposal?id=${encodeURIComponent(b.id || "proposal_custom")}&client=${encodeURIComponent(b.clientName || "")}&from_storage=true&edit=true`;
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
+  };
+
   const handleDuplicateBudget = async (b) => {
     const cloned = JSON.parse(JSON.stringify(b));
     cloned.id = "_" + Math.random().toString(36).substr(2, 9);
@@ -4677,6 +4688,13 @@ const Admin = () => {
                                 Edit Planner
                               </button>
                               <button
+                                onClick={() => handleOpenProposalFromBudget(b)}
+                                className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold py-2 px-3 rounded-xl text-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
+                                title="Open & Edit Proposal"
+                              >
+                                <Edit3 size={12} /> Proposal
+                              </button>
+                              <button
                                 onClick={() => handleDuplicateBudget(b)}
                                 className="bg-zinc-900 hover:bg-zinc-850 text-white border border-zinc-800 hover:border-zinc-700 p-2 rounded-xl transition-all cursor-pointer"
                                 title="Duplicate"
@@ -4714,7 +4732,13 @@ const Admin = () => {
                       <p className="text-zinc-500 text-[10px] mt-0.5">{selectedBudget.location || "Venue TBD"} &bull; {selectedBudget.date || "Date TBD"}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      onClick={() => handleOpenProposalFromBudget(selectedBudget)}
+                      className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-bold py-2 px-4 rounded-xl text-xs border border-amber-500/30 transition-all flex items-center gap-2 cursor-pointer"
+                    >
+                      <Edit3 size={13} /> Edit Proposal
+                    </button>
                     <button
                       onClick={() => handlePrintBudgetReport(selectedBudget)}
                       className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2 px-4 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer"

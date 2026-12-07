@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import {
   Upload, FileText, Sparkles, Share2, Eye, Edit2, CheckCircle,
   Camera, Video, Plane, Trash2, Plus, MessageCircle, ExternalLink,
-  ChevronRight, RefreshCw, X, Image as ImageIcon, Bot, Check,
+  ChevronRight, ChevronUp, ChevronDown, RefreshCw, X, Image as ImageIcon, Bot, Check,
   Sliders, Calendar, MapPin, DollarSign
 } from "lucide-react";
 import {
@@ -199,22 +199,63 @@ export default function AdminVipProposals() {
     newEvents[evIdx].crew.splice(crewIdx, 1);
     handleFieldChange("events", newEvents);
   };
+  const moveCrewMember = (evIdx, crewIdx, direction) => {
+    const newEvents = [...(activeProposal.events || [])];
+    const newCrew = [...(newEvents[evIdx].crew || [])];
+    const targetIdx = crewIdx + direction;
+    if (targetIdx < 0 || targetIdx >= newCrew.length) return;
+    [newCrew[crewIdx], newCrew[targetIdx]] = [newCrew[targetIdx], newCrew[crewIdx]];
+    newEvents[evIdx] = { ...newEvents[evIdx], crew: newCrew };
+    handleFieldChange("events", newEvents);
+  };
+  const addEventColumn = () => {
+    const newEvents = [
+      ...(activeProposal.events || []),
+      {
+        eventTag: "EVENT",
+        title: "NEW EVENT COVERAGE",
+        subhead: activeProposal.eventDate || "Event Date",
+        crew: ["1 PHOTOGRAPHER", "1 VIDEOGRAPHER"],
+        description: "Coverage for additional wedding ceremony event."
+      }
+    ];
+    handleFieldChange("events", newEvents);
+  };
+  const removeEventColumn = (evIdx) => {
+    const newEvents = [...(activeProposal.events || [])];
+    newEvents.splice(evIdx, 1);
+    handleFieldChange("events", newEvents);
+  };
 
-  const handleDeliverableChange = (category, idx, value) => {
+  const handleDeliverableChange = (category, idx, value, field = "title") => {
     const newDelivs = { ...activeProposal.deliverables };
-    const newArray = [...newDelivs[category]];
-    newArray[idx] = { ...newArray[idx], desc: value };
+    const newArray = [...(newDelivs[category] || [])];
+    const existing = newArray[idx];
+    if (typeof existing === "string") {
+      newArray[idx] = field === "desc" ? { tag: "INCLUDED", title: existing, desc: value } : value;
+    } else {
+      newArray[idx] = { ...existing, [field]: value };
+    }
     newDelivs[category] = newArray;
     handleFieldChange("deliverables", newDelivs);
   };
   const addDeliverable = (category) => {
     const newDelivs = { ...activeProposal.deliverables };
-    newDelivs[category] = [...(newDelivs[category] || []), { desc: "New Item" }];
+    newDelivs[category] = [...(newDelivs[category] || []), { tag: "INCLUDED", title: "New Deliverable Item", desc: "" }];
     handleFieldChange("deliverables", newDelivs);
   };
   const removeDeliverable = (category, idx) => {
     const newDelivs = { ...activeProposal.deliverables };
     newDelivs[category].splice(idx, 1);
+    handleFieldChange("deliverables", newDelivs);
+  };
+  const moveDeliverable = (category, idx, direction) => {
+    const newDelivs = { ...activeProposal.deliverables };
+    const list = [...(newDelivs[category] || [])];
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
+    newDelivs[category] = list;
     handleFieldChange("deliverables", newDelivs);
   };
 
@@ -259,6 +300,17 @@ export default function AdminVipProposals() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <a
+            href={"/proposal?id=" + activeProposal.id + "&edit=true"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+          >
+            <Edit2 className="w-4 h-4" />
+            <span>Edit Full Proposal</span>
+            <ExternalLink className="w-3 h-3 opacity-75" />
+          </a>
+
           <a
             href={"/proposal?id=" + activeProposal.id}
             target="_blank"
@@ -400,24 +452,43 @@ export default function AdminVipProposals() {
             {/* AI Detected Events Summary (EDITABLE) */}
             {activeProposal.events && activeProposal.events.length > 0 && (
               <div className="border-t border-zinc-800/80 pt-4 space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-amber-400" />
-                  <span>Edit Events & Package Includes ({activeProposal.events.length} Events)</span>
-                </span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3 h-3 text-amber-400" />
+                    <span>Edit Events &amp; Package Includes ({activeProposal.events.length} Events)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addEventColumn}
+                    className="text-[10px] text-sky-400 hover:text-sky-300 font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus size={11} /> Add Event
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {activeProposal.events.map((ev, evIdx) => (
-                    <div key={evIdx} className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2">
+                    <div key={evIdx} className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2 relative">
+                      <div className="flex items-center gap-1.5">
+                        <input 
+                          type="text" 
+                          value={ev.title || ""} 
+                          onChange={(e) => handleEventChange(evIdx, "title", e.target.value)}
+                          className="flex-1 bg-transparent border-b border-zinc-800 focus:border-sky-400 text-xs font-bold text-white outline-none pb-1"
+                          placeholder="Event Title (e.g. WEDDING COVERAGE)"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeEventColumn(evIdx)}
+                          className="text-zinc-600 hover:text-red-400 p-0.5 cursor-pointer"
+                          title="Remove event"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
                       <input 
                         type="text" 
-                        value={ev.title || ""} 
-                        onChange={(e) => handleEventChange(evIdx, "title", e.target.value)}
-                        className="w-full bg-transparent border-b border-zinc-800 focus:border-sky-400 text-xs font-bold text-white outline-none pb-1"
-                        placeholder="Event Title (e.g. WEDDING COVERAGE)"
-                      />
-                      <input 
-                        type="text" 
-                        value={ev.eventTag || ev.date || ""} 
-                        onChange={(e) => handleEventChange(evIdx, "eventTag", e.target.value)}
+                        value={ev.subhead || ev.eventTag || ev.date || ""} 
+                        onChange={(e) => handleEventChange(evIdx, "subhead", e.target.value)}
                         className="w-full bg-transparent border-b border-zinc-800 focus:border-sky-400 text-[10px] font-mono text-sky-400 outline-none pb-1"
                         placeholder="Date / Subtitle"
                       />
@@ -431,10 +502,28 @@ export default function AdminVipProposals() {
                               onChange={(e) => handleCrewChange(evIdx, cIdx, e.target.value)}
                               className="flex-1 bg-transparent border-b border-transparent focus:border-zinc-700 hover:border-zinc-800 text-[10px] text-zinc-300 outline-none"
                             />
-                            <button onClick={() => removeCrewMember(evIdx, cIdx)} className="text-zinc-600 hover:text-red-400 p-0.5"><Trash2 size={10} /></button>
+                            <button
+                              type="button"
+                              onClick={() => moveCrewMember(evIdx, cIdx, -1)}
+                              disabled={cIdx === 0}
+                              className="text-zinc-500 hover:text-white disabled:opacity-25 p-0.5 cursor-pointer"
+                              title="Move up"
+                            >
+                              <ChevronUp size={10} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveCrewMember(evIdx, cIdx, 1)}
+                              disabled={cIdx === ev.crew.length - 1}
+                              className="text-zinc-500 hover:text-white disabled:opacity-25 p-0.5 cursor-pointer"
+                              title="Move down"
+                            >
+                              <ChevronDown size={10} />
+                            </button>
+                            <button type="button" onClick={() => removeCrewMember(evIdx, cIdx)} className="text-zinc-600 hover:text-red-400 p-0.5 cursor-pointer"><Trash2 size={10} /></button>
                           </div>
                         ))}
-                        <button onClick={() => addCrewMember(evIdx)} className="text-[9px] text-sky-500 hover:text-sky-400 flex items-center gap-1 mt-1 font-bold">
+                        <button type="button" onClick={() => addCrewMember(evIdx)} className="text-[9px] text-sky-500 hover:text-sky-400 flex items-center gap-1 mt-1 font-bold cursor-pointer">
                           <Plus size={10} /> Add Crew Member
                         </button>
                       </div>
@@ -448,30 +537,67 @@ export default function AdminVipProposals() {
             {activeProposal.deliverables && (
               <div className="border-t border-zinc-800/80 pt-4 space-y-3">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
-                  Edit Deliverables (Physical, Digital & Complimentary)
+                  Edit Deliverables (Physical, Digital &amp; Complimentary)
                 </span>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {['albums', 'films', 'complimentary'].map(category => (
-                    <div key={category} className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                      <span className="text-[10px] uppercase font-bold text-sky-400 block mb-2">{category.toUpperCase()}</span>
-                      <div className="space-y-1.5">
-                        {(activeProposal.deliverables[category] || []).map((item, idx) => (
-                          <div key={idx} className="flex items-center gap-1.5">
-                            <input 
-                              type="text" 
-                              value={item.desc || item} 
-                              onChange={(e) => handleDeliverableChange(category, idx, e.target.value)}
-                              className="flex-1 bg-transparent border-b border-zinc-800 focus:border-zinc-500 text-[10px] text-zinc-300 outline-none"
-                            />
-                            <button onClick={() => removeDeliverable(category, idx)} className="text-zinc-600 hover:text-red-400"><Trash2 size={10} /></button>
-                          </div>
-                        ))}
-                        <button onClick={() => addDeliverable(category)} className="text-[9px] text-sky-500 hover:text-sky-400 flex items-center gap-1 mt-1 font-bold">
-                          <Plus size={10} /> Add Item
-                        </button>
+                  {['albums', 'films', 'complimentary'].map(category => {
+                    const itemsList = activeProposal.deliverables[category] || [];
+                    return (
+                      <div key={category} className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+                        <span className="text-[10px] uppercase font-bold text-sky-400 block mb-2">{category.toUpperCase()}</span>
+                        <div className="space-y-2">
+                          {itemsList.map((item, idx) => {
+                            const itemTitle = typeof item === "string" ? item : (item.title || item.desc || "");
+                            const itemDesc = typeof item === "string" ? "" : (item.title ? (item.desc || "") : "");
+                            return (
+                              <div key={idx} className="space-y-0.5 border-b border-zinc-900 pb-1.5">
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={itemTitle}
+                                    onChange={(e) => handleDeliverableChange(category, idx, e.target.value, typeof item === "object" && !item.title && item.desc ? "desc" : "title")}
+                                    className="flex-1 bg-transparent border-b border-zinc-800 focus:border-zinc-500 text-[10px] font-medium text-zinc-200 outline-none"
+                                    placeholder="Deliverable title..."
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => moveDeliverable(category, idx, -1)}
+                                    disabled={idx === 0}
+                                    className="text-zinc-500 hover:text-white disabled:opacity-25 p-0.5 cursor-pointer"
+                                    title="Move up"
+                                  >
+                                    <ChevronUp size={10} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => moveDeliverable(category, idx, 1)}
+                                    disabled={idx === itemsList.length - 1}
+                                    className="text-zinc-500 hover:text-white disabled:opacity-25 p-0.5 cursor-pointer"
+                                    title="Move down"
+                                  >
+                                    <ChevronDown size={10} />
+                                  </button>
+                                  <button type="button" onClick={() => removeDeliverable(category, idx)} className="text-zinc-600 hover:text-red-400 cursor-pointer"><Trash2 size={10} /></button>
+                                </div>
+                                {typeof item === "object" && item.title && (
+                                  <input
+                                    type="text"
+                                    value={itemDesc}
+                                    onChange={(e) => handleDeliverableChange(category, idx, e.target.value, "desc")}
+                                    className="w-full bg-transparent text-[9px] text-zinc-500 focus:text-zinc-300 outline-none pl-0.5"
+                                    placeholder="Optional subtitle..."
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                          <button type="button" onClick={() => addDeliverable(category)} className="text-[9px] text-sky-500 hover:text-sky-400 flex items-center gap-1 mt-1 font-bold cursor-pointer">
+                            <Plus size={10} /> Add Item
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -667,6 +793,16 @@ export default function AdminVipProposals() {
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    <a
+                      href={"/proposal?id=" + item.id + "&edit=true"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 transition-colors"
+                      title="Edit Existing Proposal"
+                    >
+                      <Edit2 className="w-3 h-3" />
+                    </a>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
