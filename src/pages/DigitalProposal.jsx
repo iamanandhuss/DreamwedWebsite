@@ -4,7 +4,7 @@ import {
   Camera, CheckCircle, Check, Gift, Film, Sparkles,
   ArrowLeft, Upload, Image as ImageIcon, Edit2, Share2,
   Printer, Send, ShieldCheck, Star, Lock, Save, X, Plus, Trash2,
-  Move, ZoomIn, Sliders, ChevronDown, FolderOpen
+  Move, ZoomIn, Sliders, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen
 } from "lucide-react";
 import SEO from "../components/SEO";
 import {
@@ -586,6 +586,28 @@ export default function DigitalProposal() {
     });
   };
 
+  const moveCrewMember = (evIdx, cIdx, direction) => {
+    setProposal((prev) => {
+      const newEvents = [...(prev.events || [])];
+      const newCrew = [...(newEvents[evIdx].crew || [])];
+      const targetIdx = cIdx + direction;
+      if (targetIdx < 0 || targetIdx >= newCrew.length) return prev;
+      [newCrew[cIdx], newCrew[targetIdx]] = [newCrew[targetIdx], newCrew[cIdx]];
+      newEvents[evIdx] = { ...newEvents[evIdx], crew: newCrew };
+      return { ...prev, events: newEvents };
+    });
+  };
+
+  const moveEventColumn = (evIdx, direction) => {
+    setProposal((prev) => {
+      const events = [...(prev.events || [])];
+      const targetIdx = evIdx + direction;
+      if (targetIdx < 0 || targetIdx >= events.length) return prev;
+      [events[evIdx], events[targetIdx]] = [events[targetIdx], events[evIdx]];
+      return { ...prev, events };
+    });
+  };
+
   const addPreWeddingEvent = () => {
     setProposal((prev) => {
       const events = [...(prev.events || [])];
@@ -662,6 +684,33 @@ export default function DigitalProposal() {
     });
   };
 
+  const moveDeliverableItem = (category, idx, direction) => {
+    setProposal((prev) => {
+      const newDeliv = { ...(prev.deliverables || {}) };
+
+      if (category === "albums" || category === "films") {
+        // Treat Physical & Digital Assets (albums + films) as one continuous ordered list
+        const albums = [...(newDeliv.albums || [])];
+        const films = [...(newDeliv.films || [])];
+        const combined = [...albums, ...films];
+        const globalIdx = category === "albums" ? idx : albums.length + idx;
+        const targetIdx = globalIdx + direction;
+        if (targetIdx < 0 || targetIdx >= combined.length) return prev;
+        [combined[globalIdx], combined[targetIdx]] = [combined[targetIdx], combined[globalIdx]];
+        newDeliv.albums = combined.slice(0, albums.length);
+        newDeliv.films = combined.slice(albums.length);
+        return { ...prev, deliverables: newDeliv };
+      }
+
+      const list = [...(newDeliv[category] || [])];
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= list.length) return prev;
+      [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
+      newDeliv[category] = list;
+      return { ...prev, deliverables: newDeliv };
+    });
+  };
+
   const getWhatsAppLink = () => {
     const phone = proposal.phone || "9995412955";
     const text = encodeURIComponent(
@@ -674,6 +723,40 @@ export default function DigitalProposal() {
     if (typeof item === "string") return { title: item, desc: "" };
     return { title: item.title || item.desc || "", desc: item.desc || "" };
   };
+
+  /** Compact Up/Down reorder buttons for editable rows in Edit Mode */
+  const renderReorderButtons = (onMoveUp, onMoveDown, isFirst, isLast) => (
+    <div className="flex items-center gap-0.5 shrink-0 no-print">
+      <button
+        type="button"
+        onClick={onMoveUp}
+        disabled={isFirst}
+        title="Move up"
+        aria-label="Move up"
+        className={`p-0.5 rounded transition-colors ${
+          isFirst
+            ? "text-stone-300 cursor-not-allowed"
+            : "text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 cursor-pointer"
+        }`}
+      >
+        <ChevronUp className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={onMoveDown}
+        disabled={isLast}
+        title="Move down"
+        aria-label="Move down"
+        className={`p-0.5 rounded transition-colors ${
+          isLast
+            ? "text-stone-300 cursor-not-allowed"
+            : "text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 cursor-pointer"
+        }`}
+      >
+        <ChevronDown className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
 
   // Alignments
   const coverAlign = proposal.photos?.coverAlign || { x: 50, y: 50, scale: 100 };
@@ -1076,13 +1159,37 @@ export default function DigitalProposal() {
               {(proposal.events || []).map((ev, evIdx) => (
                 <div key={evIdx} className="space-y-4 relative group/col">
                   {editMode && (
-                    <button
-                      onClick={() => removeEvent(evIdx)}
-                      className="absolute -top-3 right-0 text-red-500 hover:text-red-700 p-1 text-xs font-bold flex items-center gap-1 no-print"
-                      title="Delete event column"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Remove
-                    </button>
+                    <div className="absolute -top-3 right-0 flex items-center gap-1 no-print">
+                      <button
+                        type="button"
+                        onClick={() => moveEventColumn(evIdx, -1)}
+                        disabled={evIdx === 0}
+                        title="Move column left"
+                        className={`p-0.5 rounded ${
+                          evIdx === 0 ? "text-stone-300 cursor-not-allowed" : "text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 cursor-pointer"
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveEventColumn(evIdx, 1)}
+                        disabled={evIdx === (proposal.events || []).length - 1}
+                        title="Move column right"
+                        className={`p-0.5 rounded ${
+                          evIdx === (proposal.events || []).length - 1 ? "text-stone-300 cursor-not-allowed" : "text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 cursor-pointer"
+                        }`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => removeEvent(evIdx)}
+                        className="text-red-500 hover:text-red-700 p-1 text-xs font-bold flex items-center gap-1"
+                        title="Delete event column"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Remove
+                      </button>
+                    </div>
                   )}
 
                   <div className="border-b border-stone-200 pb-2">
@@ -1134,12 +1241,21 @@ export default function DigitalProposal() {
                           )}
                         </div>
                         {editMode && (
-                          <button
-                            onClick={() => removeCrewMember(evIdx, cIdx)}
-                            className="text-red-400 hover:text-red-600 p-0.5 no-print"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0 no-print">
+                            {renderReorderButtons(
+                              () => moveCrewMember(evIdx, cIdx, -1),
+                              () => moveCrewMember(evIdx, cIdx, 1),
+                              cIdx === 0,
+                              cIdx === (ev.crew || []).length - 1
+                            )}
+                            <button
+                              onClick={() => removeCrewMember(evIdx, cIdx)}
+                              className="text-red-400 hover:text-red-600 p-0.5"
+                              title="Remove crew member"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         )}
                       </li>
                     ))}
@@ -1209,6 +1325,7 @@ export default function DigitalProposal() {
               <ul className="space-y-3.5 text-xs sm:text-[13px] font-light">
                 {(proposal.deliverables?.albums || []).map((alb, i) => {
                   const norm = normalizeItem(alb);
+                  const totalPhysical = (proposal.deliverables?.albums || []).length + (proposal.deliverables?.films || []).length;
                   return (
                     <li key={`alb-${i}`} className="flex items-start gap-3">
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1221,9 +1338,16 @@ export default function DigitalProposal() {
                               onChange={(e) => updateDeliverableItem("albums", i, e.target.value)}
                               className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
                             />
+                            {renderReorderButtons(
+                              () => moveDeliverableItem("albums", i, -1),
+                              () => moveDeliverableItem("albums", i, 1),
+                              i === 0,
+                              i === totalPhysical - 1
+                            )}
                             <button
                               onClick={() => removeDeliverableItem("albums", i)}
                               className="text-red-400 hover:text-red-600 p-0.5 no-print"
+                              title="Delete item"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1238,6 +1362,9 @@ export default function DigitalProposal() {
                 })}
                 {(proposal.deliverables?.films || []).map((film, i) => {
                   const norm = normalizeItem(film);
+                  const albumsCount = (proposal.deliverables?.albums || []).length;
+                  const globalIdx = albumsCount + i;
+                  const totalPhysical = albumsCount + (proposal.deliverables?.films || []).length;
                   return (
                     <li key={`film-${i}`} className="flex items-start gap-3">
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1250,9 +1377,16 @@ export default function DigitalProposal() {
                               onChange={(e) => updateDeliverableItem("films", i, e.target.value)}
                               className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
                             />
+                            {renderReorderButtons(
+                              () => moveDeliverableItem("films", i, -1),
+                              () => moveDeliverableItem("films", i, 1),
+                              globalIdx === 0,
+                              globalIdx === totalPhysical - 1
+                            )}
                             <button
                               onClick={() => removeDeliverableItem("films", i)}
                               className="text-red-400 hover:text-red-600 p-0.5 no-print"
+                              title="Delete item"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1287,6 +1421,7 @@ export default function DigitalProposal() {
               <ul className="space-y-3.5 text-xs sm:text-[13px] font-light">
                 {(proposal.deliverables?.complimentary || []).map((comp, i) => {
                   const norm = normalizeItem(comp);
+                  const compCount = (proposal.deliverables?.complimentary || []).length;
                   return (
                     <li key={`comp-${i}`} className="flex items-start gap-3">
                       <Sparkles className="w-4 h-4 text-[#D1A852] shrink-0 mt-0.5" />
@@ -1299,9 +1434,16 @@ export default function DigitalProposal() {
                               onChange={(e) => updateDeliverableItem("complimentary", i, e.target.value)}
                               className="text-xs font-medium text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 w-full outline-none"
                             />
+                            {renderReorderButtons(
+                              () => moveDeliverableItem("complimentary", i, -1),
+                              () => moveDeliverableItem("complimentary", i, 1),
+                              i === 0,
+                              i === compCount - 1
+                            )}
                             <button
                               onClick={() => removeDeliverableItem("complimentary", i)}
                               className="text-red-400 hover:text-red-600 p-0.5 no-print"
+                              title="Delete item"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
