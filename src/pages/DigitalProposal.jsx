@@ -779,7 +779,8 @@ export default function DigitalProposal() {
 
   const normalizeItem = (item) => {
     if (typeof item === "string") return { title: item, desc: "" };
-    return { title: item.title || item.desc || "", desc: item.desc || "" };
+    if (item.title) return { title: item.title, desc: item.desc || "" };
+    return { title: item.desc || "", desc: "" };
   };
 
   /** Compact Up/Down reorder buttons for editable rows in Edit Mode */
