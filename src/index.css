@@ -169,7 +169,7 @@ h1, h2, h3, h4, h5, h6 {
     font-family: 'Cormorant Garamond', serif !important;
     font-size: 0.75rem !important; /* Matches screen text-xs size */
     font-weight: 600 !important;
-    color: #1a1a1a !important;
+    color: inherit; /* Preserve utility colors like text-white in print */
     letter-spacing: 0.2em !important;
     white-space: nowrap !important; /* Keep it on a single line */
     overflow: visible !important;
@@ -189,7 +189,7 @@ h1, h2, h3, h4, h5, h6 {
   .proposal-root-container {
     background-color: #FAF7F2 !important;
     background: #FAF7F2 !important;
-    color: #1a1a1a !important;
+    color: inherit; /* Preserve utility colors like text-white in print */
     min-height: auto !important;
     height: auto !important;
     padding: 0 !important;
@@ -274,8 +274,8 @@ h1, h2, h3, h4, h5, h6 {
 
   /* Content pages are white background in print */
   .proposal-page:not(.proposal-cover-page) {
-    background-color: #ffffff !important;
-    background: #ffffff !important;
+    background-color: #FAF8F5 !important;
+    background: #FAF8F5 !important;
   }
   /* Mobile Print Adjustments */
   .mobile-print-active .proposal-page {
@@ -355,7 +355,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .proposal-page:not(.proposal-cover-page) {
-  background-color: #ffffff !important;
+  background-color: #FAF8F5 !important;
   color: #2c2519 !important;
 }
 
@@ -365,7 +365,7 @@ h1, h2, h3, h4, h5, h6 {
 .proposal-page h4, 
 .proposal-page h5 {
   font-family: 'Cormorant Garamond', serif !important;
-  color: #1a1a1a !important;
+  color: inherit; /* Preserve utility colors like text-white in proposals */
 }
 
 /* Responsive inner gold border frame for screens (ONLY ON COVER PAGE) */
@@ -418,12 +418,12 @@ h1, h2, h3, h4, h5, h6 {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 10mm !important;
+    margin: 0 !important;
   }
   
   body, html {
-    background: #ffffff !important;
-    color: #000000 !important;
+    background: #FAF8F5 !important;
+    color: #2c2519 !important;
     font-family: 'Inter', system-ui, sans-serif !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -452,14 +452,14 @@ h1, h2, h3, h4, h5, h6 {
     padding: 10mm !important;
     box-shadow: none !important;
     border-radius: 0 !important;
-    background: #ffffff !important;
-    color: #000000 !important;
+    background: #FAF8F5 !important;
+    color: #2c2519 !important;
     box-sizing: border-box !important;
   }
 
   .print-invoice-sheet *, .print-budget-sheet * {
     visibility: visible !important;
-    color: #000000 !important;
+    color: #2c2519 !important;
   }
 
   /* Inputs and cells rendering inside print sheets */
@@ -469,7 +469,7 @@ h1, h2, h3, h4, h5, h6 {
     background: transparent !important;
     padding: 0 !important;
     box-shadow: none !important;
-    color: #000000 !important;
+    color: #2c2519 !important;
     font-family: inherit !important;
     font-size: inherit !important;
     font-weight: inherit !important;

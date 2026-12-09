@@ -496,15 +496,25 @@ export default function DigitalProposal() {
     // Guarantees proposal is saved into Dreamwed Office before printing/saving PDF
     handleSaveProposal();
 
-    if (window.electronAPI && typeof window.electronAPI.exportToPDF === "function") {
-      window.electronAPI.exportToPDF({
-        landscape: false,
-        pageSize: "A4",
-        printBackground: true,
-        defaultName: `Wedding_Proposal_${(proposal.clientName || "Client").replace(/\s+/g, "_")}.pdf`
-      });
+    const triggerPrint = () => {
+      if (window.electronAPI && typeof window.electronAPI.exportToPDF === "function") {
+        window.electronAPI.exportToPDF({
+          landscape: false,
+          pageSize: "A4",
+          printBackground: true,
+          margins: { marginType: "none" },
+          defaultName: `Wedding_Proposal_${(proposal.clientName || "Client").replace(/\s+/g, "_")}.pdf`
+        });
+      } else {
+        window.print();
+      }
+    };
+
+    if (editMode) {
+      setEditMode(false);
+      requestAnimationFrame(() => setTimeout(triggerPrint, 120));
     } else {
-      window.print();
+      triggerPrint();
     }
   };
 
@@ -991,17 +1001,17 @@ export default function DigitalProposal() {
 
           {/* Top Header Branding in elegant frosted glass pill */}
           <div className="relative z-20 flex items-start justify-between w-full">
-            <div className="px-5 py-3 rounded-2xl bg-black/40 backdrop-blur-md border border-white/20 shadow-lg">
+            <div className="px-5 py-3 rounded-2xl bg-black/55 backdrop-blur-md print:bg-[#161513]/85 print:backdrop-blur-none border border-white/25 shadow-lg">
               <span className="text-[10.5px] font-mono font-bold tracking-[0.35em] text-[#D1A852] uppercase block">
                 F I N E &nbsp; A R T &nbsp; & &nbsp; C I N E M A T I C &nbsp; F I L M S
               </span>
-              <h2 className="text-xl sm:text-2xl font-serif tracking-[0.25em] font-light text-white uppercase mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-serif tracking-[0.25em] font-light text-white print:text-white uppercase mt-0.5">
                 DREAMWED STORIES
               </h2>
             </div>
             <div className="hidden sm:block">
-              {editMode ? (
-                <div className="px-3 py-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-amber-400/50 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg flex items-center gap-1.5">
+              {editMode && (
+                <div className="px-3 py-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-amber-400/50 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg flex items-center gap-1.5 print:hidden">
                   <span>PROPOSAL NO:</span>
                   <input
                     type="text"
@@ -1010,40 +1020,38 @@ export default function DigitalProposal() {
                     className="bg-black/40 border border-white/20 rounded px-1.5 py-0.5 text-amber-300 font-mono text-[10px] w-32 outline-none"
                   />
                 </div>
-              ) : (
-                <span className="px-4 py-2 rounded-2xl bg-black/40 backdrop-blur-md border border-white/20 text-white/90 text-[10px] font-mono tracking-widest uppercase shadow-lg inline-block">
-                  PROPOSAL NO: {proposal.proposalNo || proposal.id || "proposal_default"}
-                </span>
               )}
+              <span className={`${editMode ? "hidden print:inline-block" : "inline-block"} px-4 py-2 rounded-2xl bg-black/55 backdrop-blur-md print:bg-[#161513]/85 print:backdrop-blur-none border border-white/25 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg`}>
+                PROPOSAL NO: {proposal.proposalNo || proposal.id || "proposal_default"}
+              </span>
             </div>
           </div>
 
           {/* Signature Elevated White Presented For Card */}
           <div className="relative z-20 w-full max-w-xl mx-auto">
-            <div className="bg-white/95 backdrop-blur-md rounded-[28px] p-7 sm:p-9 shadow-2xl border border-stone-200/80 text-center space-y-3">
+            <div className="bg-white/95 backdrop-blur-md print:bg-white print:backdrop-blur-none rounded-[28px] p-7 sm:p-9 shadow-2xl border border-stone-200/80 text-center space-y-3">
               <span className="text-[10.5px] uppercase tracking-[0.3em] font-bold text-stone-500 font-mono block">
                 P R E S E N T E D &nbsp; F O R
               </span>
 
               <div className="w-16 h-[1px] bg-[#B4975A]/50 mx-auto" />
 
-              {editMode ? (
+              {editMode && (
                 <input
                   type="text"
                   value={proposal.clientName}
                   onChange={(e) => updateField("clientName", e.target.value)}
-                  className="w-full text-center text-3xl sm:text-4xl font-serif tracking-widest font-light uppercase text-stone-900 bg-amber-50/50 border-b-2 border-[#D1A852] outline-none"
+                  className="w-full text-center text-3xl sm:text-4xl font-serif tracking-widest font-light uppercase text-stone-900 bg-amber-50/50 border-b-2 border-[#D1A852] outline-none print:hidden"
                 />
-              ) : (
-                <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif tracking-widest font-light uppercase text-stone-900 my-2 leading-none">
-                  {proposal.clientName}
-                </h1>
               )}
+              <h1 className={`${editMode ? "hidden print:block" : "block"} text-3xl sm:text-4xl md:text-5xl font-serif tracking-widest font-light uppercase text-stone-900 my-2 leading-none`}>
+                {proposal.clientName}
+              </h1>
 
               <div className="w-16 h-[1px] bg-[#B4975A]/50 mx-auto" />
 
-              {editMode ? (
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 text-xs font-mono text-stone-700">
+              {editMode && (
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 text-xs font-mono text-stone-700 print:hidden">
                   <input
                     type="text"
                     value={proposal.eventDate}
@@ -1060,11 +1068,10 @@ export default function DigitalProposal() {
                     className="text-center bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 outline-none"
                   />
                 </div>
-              ) : (
-                <p className="text-[11px] sm:text-xs font-mono tracking-widest uppercase text-stone-600 pt-1 font-medium">
-                  {proposal.eventDate} • {proposal.venue}
-                </p>
               )}
+              <p className={`${editMode ? "hidden print:block" : "block"} text-[11px] sm:text-xs font-mono tracking-widest uppercase text-stone-600 pt-1 font-medium`}>
+                {proposal.eventDate} • {proposal.venue}
+              </p>
             </div>
           </div>
         </section>
@@ -1196,7 +1203,7 @@ export default function DigitalProposal() {
               <span className="text-[11px] font-mono tracking-[0.3em] uppercase font-bold text-[#D1A852] block drop-shadow-sm">
                 Curated Coverage Blueprint
               </span>
-              <h2 className="text-3xl sm:text-4xl font-serif font-light uppercase tracking-wider leading-none mt-1">
+              <h2 className="text-3xl sm:text-4xl font-serif font-light uppercase tracking-wider leading-none mt-1 text-white print:text-white">
                 PACKAGE <span className="italic text-[#D1A852] font-normal">INCLUDES</span>
               </h2>
             </div>
@@ -1264,32 +1271,30 @@ export default function DigitalProposal() {
                   )}
 
                   <div className="border-b border-stone-200 pb-2">
-                    {editMode ? (
+                    {editMode && (
                       <input
                         type="text"
                         value={ev.title}
                         onChange={(e) => updateEventField(evIdx, "title", e.target.value)}
-                        className="text-xs sm:text-sm tracking-[0.2em] font-bold uppercase font-serif text-stone-900 bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full outline-none"
+                        className="text-xs sm:text-sm tracking-[0.2em] font-bold uppercase font-serif text-stone-900 bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full outline-none print:hidden"
                       />
-                    ) : (
-                      <h3 className="text-xs sm:text-sm tracking-[0.2em] font-bold uppercase font-serif text-stone-900">
-                        {ev.title}
-                      </h3>
                     )}
+                    <h3 className={`${editMode ? "hidden print:block" : "block"} text-xs sm:text-sm tracking-[0.2em] font-bold uppercase font-serif text-stone-900`}>
+                      {ev.title}
+                    </h3>
 
-                    {editMode ? (
+                    {editMode && (
                       <input
                         type="text"
                         value={ev.subhead || ev.date || ""}
                         onChange={(e) => updateEventField(evIdx, "subhead", e.target.value)}
                         placeholder="Event Date / Subtitle"
-                        className="text-[11px] font-mono uppercase tracking-wider text-stone-500 bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full mt-1 outline-none"
+                        className="text-[11px] font-mono uppercase tracking-wider text-stone-500 bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full mt-1 outline-none print:hidden"
                       />
-                    ) : (
-                      <p className="text-[11px] font-mono uppercase tracking-wider text-stone-500 mt-1">
-                        {ev.subhead || ev.date || ev.eventTag || proposal.eventDate}
-                      </p>
                     )}
+                    <p className={`${editMode ? "hidden print:block" : "block"} text-[11px] font-mono uppercase tracking-wider text-stone-500 mt-1`}>
+                      {ev.subhead || ev.date || ev.eventTag || proposal.eventDate}
+                    </p>
                   </div>
 
                   {/* Crew Bullets */}
@@ -1298,18 +1303,17 @@ export default function DigitalProposal() {
                       <li key={cIdx} className="flex items-center justify-between text-xs sm:text-[13px] font-light">
                         <div className="flex items-center gap-2.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#B4975A] shrink-0" />
-                          {editMode ? (
+                          {editMode && (
                             <input
                               type="text"
                               value={cr}
                               onChange={(e) => updateCrewMember(evIdx, cIdx, e.target.value)}
-                              className="text-xs font-mono uppercase tracking-wider text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 outline-none"
+                              className="text-xs font-mono uppercase tracking-wider text-stone-800 bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 outline-none print:hidden"
                             />
-                          ) : (
-                            <span className="font-mono uppercase tracking-wider text-stone-800 font-medium">
-                              {cr}
-                            </span>
                           )}
+                          <span className={`${editMode ? "hidden print:inline" : "inline"} font-mono uppercase tracking-wider text-stone-800 font-medium`}>
+                            {cr}
+                          </span>
                         </div>
                         {editMode && (
                           <div className="flex items-center gap-0.5 shrink-0 no-print">
@@ -1341,20 +1345,19 @@ export default function DigitalProposal() {
                     </button>
                   )}
 
-                  {editMode ? (
+                  {editMode && (
                     <textarea
                       value={ev.description || ""}
                       onChange={(e) => updateEventField(evIdx, "description", e.target.value)}
                       placeholder="Event description..."
                       rows={2}
-                      className="text-xs text-stone-600 leading-relaxed mt-2 bg-amber-50/50 border border-stone-300 rounded px-2 py-1 w-full outline-none resize-none no-print"
+                      className="text-xs text-stone-600 leading-relaxed mt-2 bg-amber-50/50 border border-stone-300 rounded px-2 py-1 w-full outline-none resize-none print:hidden"
                     />
-                  ) : (
-                    ev.description && (
-                      <p className="text-xs text-stone-600 leading-relaxed pt-2">
-                        {ev.description}
-                      </p>
-                    )
+                  )}
+                  {ev.description && (
+                    <p className={`${editMode ? "hidden print:block" : "block"} text-xs text-stone-600 leading-relaxed pt-2`}>
+                      {ev.description}
+                    </p>
                   )}
                 </div>
               ))}
@@ -1411,8 +1414,8 @@ export default function DigitalProposal() {
                     <li key={`alb-${i}`} className="flex items-start gap-3">
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        {editMode ? (
-                          <div className="space-y-1">
+                        {editMode && (
+                          <div className="space-y-1 print:hidden">
                             <div className="flex items-center gap-1">
                               <input
                                 type="text"
@@ -1439,15 +1442,14 @@ export default function DigitalProposal() {
                               value={norm.desc}
                               onChange={(e) => updateDeliverableItem("albums", i, e.target.value, "desc")}
                               placeholder="Subtitle / detail..."
-                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none no-print"
+                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none"
                             />
                           </div>
-                        ) : (
-                          <>
-                            <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
-                            {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
-                          </>
                         )}
+                        <div className={editMode ? "hidden print:block" : "block"}>
+                          <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                          {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
+                        </div>
                       </div>
                     </li>
                   );
@@ -1461,8 +1463,8 @@ export default function DigitalProposal() {
                     <li key={`film-${i}`} className="flex items-start gap-3">
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        {editMode ? (
-                          <div className="space-y-1">
+                        {editMode && (
+                          <div className="space-y-1 print:hidden">
                             <div className="flex items-center gap-1">
                               <input
                                 type="text"
@@ -1489,15 +1491,14 @@ export default function DigitalProposal() {
                               value={norm.desc}
                               onChange={(e) => updateDeliverableItem("films", i, e.target.value, "desc")}
                               placeholder="Subtitle / detail..."
-                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none no-print"
+                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none"
                             />
                           </div>
-                        ) : (
-                          <>
-                            <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
-                            {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
-                          </>
                         )}
+                        <div className={editMode ? "hidden print:block" : "block"}>
+                          <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                          {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
+                        </div>
                       </div>
                     </li>
                   );
@@ -1529,8 +1530,8 @@ export default function DigitalProposal() {
                     <li key={`comp-${i}`} className="flex items-start gap-3">
                       <Sparkles className="w-4 h-4 text-[#D1A852] shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        {editMode ? (
-                          <div className="space-y-1">
+                        {editMode && (
+                          <div className="space-y-1 print:hidden">
                             <div className="flex items-center gap-1">
                               <input
                                 type="text"
@@ -1557,15 +1558,14 @@ export default function DigitalProposal() {
                               value={norm.desc}
                               onChange={(e) => updateDeliverableItem("complimentary", i, e.target.value, "desc")}
                               placeholder="Subtitle / detail..."
-                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none no-print"
+                              className="text-[11px] text-stone-500 bg-amber-50/30 border border-stone-200 rounded px-1.5 py-0.5 w-full outline-none"
                             />
                           </div>
-                        ) : (
-                          <>
-                            <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
-                            {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
-                          </>
                         )}
+                        <div className={editMode ? "hidden print:block" : "block"}>
+                          <span className="font-medium text-stone-800 leading-snug">{norm.title}</span>
+                          {norm.desc && <p className="text-[11px] text-stone-500 mt-0.5">{norm.desc}</p>}
+                        </div>
                       </div>
                     </li>
                   );
@@ -1589,8 +1589,8 @@ export default function DigitalProposal() {
                 <span className="text-[10px] font-mono tracking-wider uppercase text-stone-400 block">
                   TOTAL ESTIMATED VALUE
                 </span>
-                {editMode ? (
-                  <div className="flex items-center gap-1 mt-1">
+                {editMode && (
+                  <div className="flex items-center gap-1 mt-1 print:hidden">
                     <span className="text-2xl font-serif text-[#B4975A]">₹</span>
                     <input
                       type="text"
@@ -1600,11 +1600,10 @@ export default function DigitalProposal() {
                     />
                     <span className="text-xs font-mono text-stone-500">INR</span>
                   </div>
-                ) : (
-                  <p className="text-3xl sm:text-4xl font-serif text-[#B4975A] font-bold tracking-wide leading-none mt-1">
-                    ₹{proposal.price} <span className="text-xs font-sans font-normal text-stone-500">INR</span>
-                  </p>
                 )}
+                <p className={`${editMode ? "hidden print:block" : "block"} text-3xl sm:text-4xl font-serif text-[#B4975A] font-bold tracking-wide leading-none mt-1`}>
+                  ₹{proposal.price} <span className="text-xs font-sans font-normal text-stone-500">INR</span>
+                </p>
               </div>
             </div>
             <p className="text-[10px] italic text-stone-500 pt-2 border-t border-[#D1A852]/20">
@@ -1643,8 +1642,8 @@ export default function DigitalProposal() {
               <p className="font-serif font-semibold text-base text-[#8C6A23]">
                 Dear {proposal.clientName},
               </p>
-              {editMode ? (
-                <>
+              {editMode && (
+                <div className="space-y-3 print:hidden">
                   <textarea
                     value={
                       proposal.directorNote?.p1 ??
@@ -1652,7 +1651,7 @@ export default function DigitalProposal() {
                     }
                     onChange={(e) => updateDirectorNoteField("p1", e.target.value)}
                     rows={3}
-                    className="w-full text-xs sm:text-sm text-stone-700 bg-amber-50/50 border border-stone-300 rounded p-2 outline-none resize-y no-print"
+                    className="w-full text-xs sm:text-sm text-stone-700 bg-amber-50/50 border border-stone-300 rounded p-2 outline-none resize-y"
                   />
                   <textarea
                     value={
@@ -1661,21 +1660,20 @@ export default function DigitalProposal() {
                     }
                     onChange={(e) => updateDirectorNoteField("p2", e.target.value)}
                     rows={3}
-                    className="w-full text-xs sm:text-sm text-stone-700 bg-amber-50/50 border border-stone-300 rounded p-2 outline-none resize-y no-print"
+                    className="w-full text-xs sm:text-sm text-stone-700 bg-amber-50/50 border border-stone-300 rounded p-2 outline-none resize-y"
                   />
-                </>
-              ) : (
-                <>
-                  <p>
-                    {proposal.directorNote?.p1 ||
-                      "Your wedding day is not just a schedule of events; it is a tapestry of quiet glances, unchoreographed laughter, and raw emotions. At Dreamwed Stories, we dedicate our lenses to documenting your legacy with a mixture of fine-art photography and cinematic storytelling."}
-                  </p>
-                  <p>
-                    {proposal.directorNote?.p2 ||
-                      "We believe in an unobtrusive approach. We blend into your celebrations, allowing you to live fully in the moment while we capture the fleeting details that standard photography often misses. This digital proposal outlines a tailored collection built specifically for your milestones."}
-                  </p>
-                </>
+                </div>
               )}
+              <div className={`${editMode ? "hidden print:block" : "block"} space-y-4`}>
+                <p>
+                  {proposal.directorNote?.p1 ||
+                    "Your wedding day is not just a schedule of events; it is a tapestry of quiet glances, unchoreographed laughter, and raw emotions. At Dreamwed Stories, we dedicate our lenses to documenting your legacy with a mixture of fine-art photography and cinematic storytelling."}
+                </p>
+                <p>
+                  {proposal.directorNote?.p2 ||
+                    "We believe in an unobtrusive approach. We blend into your celebrations, allowing you to live fully in the moment while we capture the fleeting details that standard photography often misses. This digital proposal outlines a tailored collection built specifically for your milestones."}
+                </p>
+              </div>
 
               {/* Signature Block */}
               <div className="pt-4 flex items-center gap-3.5">
@@ -1683,8 +1681,8 @@ export default function DigitalProposal() {
                   U
                 </div>
                 <div className="flex-1">
-                  {editMode ? (
-                    <div className="space-y-1 no-print">
+                  {editMode && (
+                    <div className="space-y-1 print:hidden">
                       <input
                         type="text"
                         value={proposal.directorNote?.sign ?? "Unni Krishnan & Team"}
@@ -1698,16 +1696,15 @@ export default function DigitalProposal() {
                         className="text-stone-500 text-[10px] font-mono bg-amber-50/50 border border-stone-300 rounded px-2 py-0.5 w-full outline-none"
                       />
                     </div>
-                  ) : (
-                    <>
-                      <p className="font-serif font-semibold text-xs text-stone-900 leading-none">
-                        {proposal.directorNote?.sign || "Unni Krishnan & Team"}
-                      </p>
-                      <p className="text-stone-400 text-[10px] mt-1 font-mono">
-                        {proposal.directorNote?.role || "Lead Photographer & Director, Dreamwed Stories"}
-                      </p>
-                    </>
                   )}
+                  <div className={editMode ? "hidden print:block" : "block"}>
+                    <p className="font-serif font-semibold text-xs text-stone-900 leading-none">
+                      {proposal.directorNote?.sign || "Unni Krishnan & Team"}
+                    </p>
+                    <p className="text-stone-400 text-[10px] mt-1 font-mono">
+                      {proposal.directorNote?.role || "Lead Photographer & Director, Dreamwed Stories"}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1808,18 +1805,17 @@ export default function DigitalProposal() {
                   <p className="font-bold text-stone-900">Draft Advance Payment</p>
                   <p className="text-[11px] text-stone-500 mt-0.5">
                     Transfer 10% booking advance to:{" "}
-                    {editMode ? (
+                    {editMode && (
                       <input
                         type="text"
                         value={proposal.upiId || "dreamwedstories@okaxis"}
                         onChange={(e) => updateField("upiId", e.target.value)}
-                        className="text-[#8C6A23] font-mono font-bold bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 outline-none"
+                        className="text-[#8C6A23] font-mono font-bold bg-amber-50/50 border border-stone-300 rounded px-1.5 py-0.5 outline-none print:hidden"
                       />
-                    ) : (
-                      <strong className="text-[#8C6A23] font-mono">
-                        {proposal.upiId || "dreamwedstories@okaxis"}
-                      </strong>
                     )}
+                    <strong className={`${editMode ? "hidden print:inline" : "inline"} text-[#8C6A23] font-mono`}>
+                      {proposal.upiId || "dreamwedstories@okaxis"}
+                    </strong>
                   </p>
                 </div>
               </div>
@@ -2255,16 +2251,21 @@ export default function DigitalProposal() {
         @media print {
           @page {
             size: A4 portrait;
-            margin: 0;
+            margin: 0 !important;
           }
-          body {
+          html, body {
             background-color: #FAF8F5 !important;
+            background: #FAF8F5 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
           * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
+          }
+          .backdrop-blur-md {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
           }
           img {
             -webkit-print-color-adjust: exact !important;
@@ -2276,6 +2277,8 @@ export default function DigitalProposal() {
             display: none !important;
           }
           .proposal-page {
+            background-color: #FAF8F5 !important;
+            background: #FAF8F5 !important;
             page-break-after: always !important;
             break-after: page !important;
             min-height: 297mm !important;
