@@ -39,9 +39,19 @@ function buildEventsFromTrackerData(temp) {
 
   // 1. If eventsList has items, map them
   if (eventsList.length > 0) {
+    const validEventIds = new Set(eventsList.map((e) => e.id));
+    const findMatchedEventId = (crewMember) => {
+      if (crewMember.eventId && validEventIds.has(crewMember.eventId)) {
+        return crewMember.eventId;
+      }
+      const lower = (crewMember.name || "").toLowerCase();
+      const byName = eventsList.find((ev) => ev.name && lower.includes(ev.name.toLowerCase()));
+      return byName ? byName.id : eventsList[0].id;
+    };
+
     events = eventsList.map((ev) => {
-      const evPhotos = photographers.filter(p => p.eventId === ev.id);
-      const evVideos = videographers.filter(v => v.eventId === ev.id);
+      const evPhotos = photographers.filter((p) => findMatchedEventId(p) === ev.id);
+      const evVideos = videographers.filter((v) => findMatchedEventId(v) === ev.id);
       
       const crew = [];
       evPhotos.forEach(p => {
@@ -195,14 +205,18 @@ export default function DigitalProposal() {
   /** Build a normalized proposal object from a Budget Tracker / Dreamwed Office record */
   const buildProposalFromBudget = (temp, fallbackClient, fallbackPrice, fallbackLoc, fallbackDate, fallbackId) => {
     const mappedEvents = buildEventsFromTrackerData(temp);
-    const hasPrewed = (temp.stdPhotoCharge > 0) || (temp.stdVideoCharge > 0) || (temp.stdPhotoQty > 0) ||
+    const hasPrewed = (temp.stdPhotoCharge > 0) || (temp.stdVideoCharge > 0) || (temp.stdPhotoQty > 0) || (temp.stdEditingCharge > 0) || (temp.stdPerPhotoCharge > 0) ||
       mappedEvents.some(e => e.title.toLowerCase().includes("pre-wedding") || e.title.toLowerCase().includes("prewedding") || e.title.toLowerCase().includes("save the date"));
 
+    const albumQty = temp.albumQty !== undefined && temp.albumQty !== null ? Number(temp.albumQty) : 1;
     const leafs = temp.albumLeafs || 40;
-    const albumsList = [
-      { tag: "INCLUDED", title: `${temp.albumQty || 1} x Premium Layflat Main Album (${leafs} Leafs / ${leafs * 2} Pages)`, desc: "Archival matte paper, custom embossed presentation box" },
-      { tag: "INCLUDED", title: "Miniature Copy of Main Album for Parents", desc: `${leafs * 2} Pages companion replica album` }
-    ];
+    const albumsList = [];
+    if (albumQty > 0) {
+      albumsList.push(
+        { tag: "INCLUDED", title: `${albumQty} x Premium Layflat Main Album (${leafs} Leafs / ${leafs * 2} Pages)`, desc: "Archival matte paper, custom embossed presentation box" },
+        { tag: "INCLUDED", title: "Miniature Copy of Main Album for Parents", desc: `${leafs * 2} Pages companion replica album` }
+      );
+    }
 
     if (hasPrewed) {
       albumsList.push({
@@ -211,6 +225,37 @@ export default function DigitalProposal() {
         desc: "High-resolution edited master photographs & cinematic video session"
       });
     }
+
+    const filmsList = [];
+    if (temp.includeHdHighlight !== false) {
+      filmsList.push({ tag: "INCLUDED", title: "4K/HD Cinematic Highlights Video Film", desc: "5-7 mins narrative video film" });
+    }
+    if (temp.includeFullHd !== false) {
+      filmsList.push({ tag: "INCLUDED", title: "Full HD Wedding Video Film (Traditional Document)", desc: "Complete ceremony document" });
+    }
+    filmsList.push(
+      { tag: "INCLUDED", title: "All Raw & High-Resolution Edited Images", desc: "Digital Master Collection" },
+      { tag: "INCLUDED", title: "High-Speed USB Pen Drive + Online Digital Link", desc: "Direct Cloud Gallery" }
+    );
+
+    const complimentaryList = [];
+    if (Array.isArray(temp.frames) && temp.frames.length > 0) {
+      temp.frames.forEach((f) => {
+        if ((Number(f.qty) || 0) > 0) {
+          complimentaryList.push({
+            tag: "GIFT",
+            title: `${f.qty} x Premium Wall Frames (${f.size || "12x18"} inches)`,
+            desc: "Silk matte wooden finish"
+          });
+        }
+      });
+    } else if (temp.include2Frames !== false) {
+      complimentaryList.push({ tag: "GIFT", title: "2 x Premium Wall Frames (12x18 inches)", desc: "Silk matte wooden finish" });
+    }
+    if (temp.includeReel !== false) {
+      complimentaryList.push({ tag: "GIFT", title: "2 x Cinematic Reels (Instagram-Ready)", desc: "Vertical reels format" });
+    }
+    complimentaryList.push({ tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" });
 
     return {
       ...PARVATHY_SAMPLE_PROPOSAL,
@@ -223,17 +268,8 @@ export default function DigitalProposal() {
       events: mappedEvents,
       deliverables: {
         albums: albumsList,
-        films: [
-          { tag: "INCLUDED", title: "4K/HD Cinematic Highlights Video Film", desc: "5-7 mins narrative video film" },
-          { tag: "INCLUDED", title: "Full HD Wedding Video Film (Traditional Document)", desc: "Complete ceremony document" },
-          { tag: "INCLUDED", title: "All Raw & High-Resolution Edited Images", desc: "Digital Master Collection" },
-          { tag: "INCLUDED", title: "High-Speed USB Pen Drive + Online Digital Link", desc: "Direct Cloud Gallery" }
-        ],
-        complimentary: [
-          { tag: "GIFT", title: "2 x Premium Wall Frames (12x18 inches)", desc: "Silk matte wooden finish" },
-          { tag: "GIFT", title: "2 x Cinematic Reels (Instagram-Ready)", desc: "Vertical reels format" },
-          { tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" }
-        ]
+        films: filmsList,
+        complimentary: complimentaryList
       }
     };
   };
@@ -343,7 +379,7 @@ export default function DigitalProposal() {
 
         let matched = null;
 
-        // If coming directly from budget tracker, preserve existing saved custom edits/photos if present, or use budget payload
+        // If coming directly from budget tracker, always apply updated budget/crew/deliverable values while preserving saved custom photos/notes
         if (isFromTracker && tempProposal) {
           const existing = savedList.find(
             (p) => p.id === tempProposal.id || p.clientName?.toLowerCase() === tempProposal.clientName?.toLowerCase()
@@ -351,9 +387,17 @@ export default function DigitalProposal() {
           if (existing) {
             matched = {
               ...existing,
+              id: tempProposal.id || existing.id,
+              clientName: tempProposal.clientName || existing.clientName,
               price: tempProposal.price || existing.price,
               venue: tempProposal.venue || existing.venue,
               eventDate: tempProposal.eventDate || existing.eventDate,
+              addons: tempProposal.addons || existing.addons,
+              events: tempProposal.events || existing.events,
+              deliverables: {
+                ...(existing.deliverables || {}),
+                ...(tempProposal.deliverables || {})
+              },
               photos: { ...DEFAULT_PHOTOS, ...(existing.photos || {}) }
             };
           } else {
@@ -422,47 +466,52 @@ export default function DigitalProposal() {
                (e.clientName && proposal.clientName && e.clientName.toLowerCase() === proposal.clientName.toLowerCase())
       );
 
+      const existingEvent = existingIdx !== -1 ? storedEvents[existingIdx] : null;
+      const existingEventsList = existingEvent?.eventsList || [];
+
       const mappedEvent = {
         id: proposal.id || ("proposal_" + (proposal.clientName || "client").replace(/\s+/g, "_")),
         clientName: proposal.clientName || "Client",
         location: proposal.venue || "Wedding Venue",
         date: proposal.eventDate || "",
         packagePrice: numPrice,
-        travelCharge: existingIdx !== -1 ? (storedEvents[existingIdx].travelCharge || 2000) : 2000,
-        travelPaidByCustomer: false,
-        stayExpense: existingIdx !== -1 ? (storedEvents[existingIdx].stayExpense || 0) : 0,
-        foodExpense: existingIdx !== -1 ? (storedEvents[existingIdx].foodExpense || 0) : 0,
-        budgetMode: "standard",
-        targetProfit: 0,
-        droneCharge: (proposal.addons || []).some(a => (a || "").toLowerCase().includes("drone")) ? 5000 : 0,
-        stdPhotoCharge: 0,
-        stdPhotoIsMe: false,
-        stdVideoCharge: 0,
-        stdVideoIsMe: false,
-        stdPerPhotoCharge: 0,
-        stdPhotoQty: 0,
-        stdEditingCharge: 0,
-        albumQty: 1,
-        albumCoverCharge: 2500,
-        albumLeafs: 40,
-        albumLeafCharge: 75,
-        albumDesigningCharge: 100,
-        videoEditingCharge: 8000,
-        pendriveCharge: 500,
-        includeHdHighlight: true,
-        includeReel: true,
-        includeFullHd: true,
-        include2Frames: true,
-        eventsList: (proposal.events || []).map((ev, idx) => ({
-          id: "_prop_ev_" + idx,
-          name: ev.eventTag || ev.title || `Event #${idx + 1}`,
-          date: ev.subhead || proposal.eventDate || ""
-        })),
-        photographers: existingIdx !== -1 ? (storedEvents[existingIdx].photographers || []) : [],
-        videographers: existingIdx !== -1 ? (storedEvents[existingIdx].videographers || []) : [],
-        frames: [{ id: "_prop_f1", size: "12*18", qty: 2, charge: 350 }],
-        customExpenses: [],
-        createdAt: existingIdx !== -1 ? (storedEvents[existingIdx].createdAt || new Date().toISOString()) : new Date().toISOString()
+        travelCharge: existingEvent ? (existingEvent.travelCharge ?? 2000) : 2000,
+        travelPaidByCustomer: existingEvent ? !!existingEvent.travelPaidByCustomer : false,
+        stayExpense: existingEvent ? (existingEvent.stayExpense ?? 0) : 0,
+        foodExpense: existingEvent ? (existingEvent.foodExpense ?? 0) : 0,
+        budgetMode: existingEvent?.budgetMode || "standard",
+        targetProfit: existingEvent?.targetProfit ?? 0,
+        droneCharge: existingEvent ? (existingEvent.droneCharge ?? 0) : ((proposal.addons || []).some(a => (a || "").toLowerCase().includes("drone")) ? 5000 : 0),
+        stdPhotoCharge: existingEvent?.stdPhotoCharge ?? 0,
+        stdPhotoIsMe: existingEvent?.stdPhotoIsMe ?? false,
+        stdVideoCharge: existingEvent?.stdVideoCharge ?? 0,
+        stdVideoIsMe: existingEvent?.stdVideoIsMe ?? false,
+        stdPerPhotoCharge: existingEvent?.stdPerPhotoCharge ?? 0,
+        stdPhotoQty: existingEvent?.stdPhotoQty ?? 0,
+        stdEditingCharge: existingEvent?.stdEditingCharge ?? 0,
+        albumQty: existingEvent?.albumQty ?? 1,
+        albumCoverCharge: existingEvent?.albumCoverCharge ?? 2500,
+        albumLeafs: existingEvent?.albumLeafs ?? 40,
+        albumLeafCharge: existingEvent?.albumLeafCharge ?? 75,
+        albumDesigningCharge: existingEvent?.albumDesigningCharge ?? 100,
+        videoEditingCharge: existingEvent?.videoEditingCharge ?? 8000,
+        pendriveCharge: existingEvent?.pendriveCharge ?? 500,
+        includeHdHighlight: existingEvent ? (existingEvent.includeHdHighlight !== false) : true,
+        includeReel: existingEvent ? (existingEvent.includeReel !== false) : true,
+        includeFullHd: existingEvent ? (existingEvent.includeFullHd !== false) : true,
+        include2Frames: existingEvent ? (existingEvent.include2Frames !== false) : true,
+        eventsList: existingEventsList.length > 0
+          ? existingEventsList
+          : (proposal.events || []).map((ev, idx) => ({
+              id: "_prop_ev_" + idx,
+              name: ev.eventTag || ev.title || `Event #${idx + 1}`,
+              date: ev.subhead || proposal.eventDate || ""
+            })),
+        photographers: existingEvent?.photographers || [],
+        videographers: existingEvent?.videographers || [],
+        frames: existingEvent?.frames || [{ id: "_prop_f1", size: "12*18", qty: 2, charge: 350 }],
+        customExpenses: existingEvent?.customExpenses || [],
+        createdAt: existingEvent?.createdAt || new Date().toISOString()
       };
 
       if (existingIdx !== -1) {
