@@ -15,9 +15,14 @@ import AdminDreamwedOffice from "../components/admin/AdminDreamwedOffice";
 import defaultOfficeBudgets from "../data/defaultOfficeBudgets.json";
 import { getApiBase } from "../utils/safeStorage";
 import { exportElementsToA4Pdf } from "../utils/pdfExporter";
+import {
+  verifyAdminCredentials,
+  hasValidAdminSession,
+  clearAdminSession,
+  getLockoutStatus
+} from "../utils/adminAuth";
 import { EMBEDDED_GALLERIES } from "../data/embeddedGalleries";
 
-const ADMIN_PASS = "dreamwed2026";
 const API_BASE = getApiBase();
 
 const INITIAL_GALLERIES = [];
@@ -56,6 +61,9 @@ const Admin = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [lockoutSeconds, setLockoutSeconds] = useState(() => getLockoutStatus().remainingSeconds);
+  const [authChecking, setAuthChecking] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [activeTab, setActiveTab] = useState("overview"); // overview | projects | staff | chats
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
@@ -913,12 +921,25 @@ const Admin = () => {
     window.print();
   };
 
-  // Check auth on mount
+  // Check signed expiring session on mount
   useEffect(() => {
-    if (localStorage.getItem("dreamwed_admin_auth") === "true") {
-      setIsAuthenticated(true);
-    }
+    hasValidAdminSession().then((valid) => {
+      if (valid) setIsAuthenticated(true);
+    });
   }, []);
+
+  // Countdown timer when temporarily locked out after failed attempts
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = setInterval(() => {
+      const next = getLockoutStatus();
+      setLockoutSeconds(next.remainingSeconds);
+      if (!next.locked) {
+        setLoginError("");
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSeconds]);
 
   // Fetch data when authenticated
   useEffect(() => {
@@ -1347,20 +1368,31 @@ const Admin = () => {
     }
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (username.toLowerCase() === "admin" && password === ADMIN_PASS) {
-      setIsAuthenticated(true);
-      setLoginError("");
-      localStorage.setItem("dreamwed_admin_auth", "true");
-    } else {
-      setLoginError("Invalid username or password credentials.");
+    if (lockoutSeconds > 0 || authChecking) return;
+    setAuthChecking(true);
+    try {
+      const result = await verifyAdminCredentials(username, password, API_BASE);
+      if (result.ok) {
+        setIsAuthenticated(true);
+        setLoginError("");
+        setLockoutSeconds(0);
+        setPassword("");
+      } else {
+        setLoginError(result.error || "Invalid username or password credentials.");
+        if (result.locked) {
+          setLockoutSeconds(result.remainingSeconds || 60);
+        }
+      }
+    } finally {
+      setAuthChecking(false);
     }
   };
 
   const handleLogout = () => {
     setIsAuthenticated(false);
-    localStorage.removeItem("dreamwed_admin_auth");
+    clearAdminSession();
     setUsername("");
     setPassword("");
     setSelectedProject(null);
@@ -1944,19 +1976,48 @@ const Admin = () => {
             </div>
             <div>
               <label className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold block mb-2">Password</label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••" required
-                className="w-full px-5 py-3.5 border border-zinc-200 rounded-xl text-zinc-800 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#b4975a]/20 focus:border-[#b4975a] transition-all" />
+              <div className="relative">
+                <input
+                  type={showLoginPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  disabled={lockoutSeconds > 0}
+                  required
+                  className="w-full px-5 py-3.5 pr-12 border border-zinc-200 rounded-xl text-zinc-800 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#b4975a]/20 focus:border-[#b4975a] transition-all disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword((prev) => !prev)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 p-1 cursor-pointer"
+                  aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                >
+                  {showLoginPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </div>
-            {loginError && (
+            {(loginError || lockoutSeconds > 0) && (
               <div className="flex items-center gap-2.5 p-4 bg-red-50 text-red-600 rounded-xl text-xs font-medium">
                 <AlertCircle size={16} className="shrink-0" />
-                <span>{loginError}</span>
+                <span>
+                  {lockoutSeconds > 0
+                    ? `Too many failed attempts. Locked for ${lockoutSeconds}s.`
+                    : loginError}
+                </span>
               </div>
             )}
-            <button type="submit"
-              className="w-full py-4 bg-zinc-950 hover:bg-black text-white rounded-xl font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-md transition-all active:scale-[0.98]">
-              <LogIn size={16} /> Access Control
+            <button
+              type="submit"
+              disabled={lockoutSeconds > 0 || authChecking}
+              className="w-full py-4 bg-zinc-950 hover:bg-black disabled:opacity-50 text-white rounded-xl font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-md transition-all active:scale-[0.98]"
+            >
+              <LogIn size={16} />
+              {lockoutSeconds > 0
+                ? `Locked (${lockoutSeconds}s)`
+                : authChecking
+                ? "Verifying..."
+                : "Access Control"}
             </button>
           </form>
         </motion.div>

@@ -4,6 +4,7 @@ const bodyParser = require('body-parser');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const nodeCrypto = require('crypto');
 const { handleIncomingMessage } = require('./bot/handler');
 const { 
   initDB,
@@ -958,6 +959,65 @@ app.post('/api/public/package-enquiry', (req, res) => {
     console.error('Error saving package enquiry:', err);
     res.status(500).json({ success: false, message: err.message });
   }
+});
+
+// ==========================================================
+// SECURE ADMIN LOGIN ENDPOINT (RATE-LIMITED + TIMING-SAFE)
+// ==========================================================
+const ADMIN_AUTH_SALT = 'dw_stories_v2_salt_96';
+const DEFAULT_ADMIN_PASS_HASH = '38782c3725f7a1579ad7397203aa46d985b50d24f1a3e74815f06cbe2849d5d4';
+const adminLoginAttempts = new Map();
+
+app.post('/api/admin/login', (req, res) => {
+  const clientIp = req.ip || req.connection?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const record = adminLoginAttempts.get(clientIp) || { count: 0, lockedUntil: 0 };
+
+  if (record.lockedUntil && now < record.lockedUntil) {
+    const waitSec = Math.ceil((record.lockedUntil - now) / 1000);
+    return res.status(429).json({
+      success: false,
+      error: `Too many failed attempts. Try again in ${waitSec}s.`
+    });
+  }
+
+  const submittedUser = String(req.body?.username || '').trim().toLowerCase();
+  const submittedPass = String(req.body?.password || '');
+
+  const expectedDigestHex = process.env.ADMIN_PASS
+    ? nodeCrypto.createHash('sha256').update(`${ADMIN_AUTH_SALT}:${process.env.ADMIN_PASS}`).digest('hex')
+    : (process.env.ADMIN_PASS_HASH || DEFAULT_ADMIN_PASS_HASH);
+
+  const submittedDigestHex = nodeCrypto
+    .createHash('sha256')
+    .update(`${ADMIN_AUTH_SALT}:${submittedPass}`)
+    .digest('hex');
+
+  const userMatch = submittedUser === 'admin';
+  const passBuf = Buffer.from(submittedDigestHex, 'utf8');
+  const expBuf = Buffer.from(expectedDigestHex, 'utf8');
+  const passMatch = passBuf.length === expBuf.length && nodeCrypto.timingSafeEqual(passBuf, expBuf);
+
+  if (userMatch && passMatch) {
+    adminLoginAttempts.delete(clientIp);
+    return res.json({ success: true });
+  }
+
+  const nextCount = (record.lockedUntil && now >= record.lockedUntil ? 0 : record.count) + 1;
+  const lockedUntil = nextCount >= 5 ? now + 60 * 1000 : 0;
+  adminLoginAttempts.set(clientIp, { count: nextCount, lockedUntil });
+
+  if (lockedUntil) {
+    return res.status(429).json({
+      success: false,
+      error: 'Too many failed attempts. Try again in 60s.'
+    });
+  }
+
+  return res.status(401).json({
+    success: false,
+    error: `Invalid username or password (${5 - nextCount} attempts remaining).`
+  });
 });
 
 // ==========================================================
