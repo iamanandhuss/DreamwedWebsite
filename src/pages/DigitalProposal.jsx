@@ -3,10 +3,11 @@ import { useSearchParams, useParams, Link } from "react-router-dom";
 import {
   Camera, CheckCircle, Check, Gift, Film, Sparkles,
   ArrowLeft, Upload, Image as ImageIcon, Edit2, Share2,
-  Printer, Send, ShieldCheck, Star, Lock, Save, X, Plus, Trash2,
+  Printer, Download, Send, ShieldCheck, Star, Lock, Save, X, Plus, Trash2,
   Move, ZoomIn, Sliders, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen
 } from "lucide-react";
 import SEO from "../components/SEO";
+import { exportElementsToA4Pdf } from "../utils/pdfExporter";
 import {
   PARVATHY_SAMPLE_PROPOSAL,
   AVAILABLE_STOCK_PHOTOS,
@@ -201,6 +202,7 @@ export default function DigitalProposal() {
   const [savedProposalsList, setSavedProposalsList] = useState([]);
   const [toastMessage, setToastMessage] = useState("");
   const [isAiProcessing, setIsAiProcessing] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   /** Build a normalized proposal object from a Budget Tracker / Dreamwed Office record */
   const buildProposalFromBudget = (temp, fallbackClient, fallbackPrice, fallbackLoc, fallbackDate, fallbackId) => {
@@ -567,6 +569,39 @@ export default function DigitalProposal() {
     }
   };
 
+  const handleDownloadPdf = async () => {
+    handleSaveProposal();
+
+    const runExport = async () => {
+      setIsDownloadingPdf(true);
+      try {
+        const pageNodes = Array.from(document.querySelectorAll(".proposal-page"));
+        const safeName = (proposal.clientName || "Client").replace(/[^a-zA-Z0-9_-]+/g, "_");
+        await exportElementsToA4Pdf({
+          elements: pageNodes,
+          filename: `Wedding_Proposal_${safeName}.pdf`,
+          backgroundColor: "#FAF8F5",
+          fixedPageHeight: true,
+          onProgress: (curr, total) => setToastMessage(`📄 Creating PDF Page ${curr}/${total}...`)
+        });
+        showToast("📄 PDF downloaded successfully!");
+      } catch (err) {
+        console.error("Direct PDF generation failed, opening print dialog:", err);
+        showToast("⚠️ Direct download blocked — opening print dialog");
+        window.print();
+      } finally {
+        setIsDownloadingPdf(false);
+      }
+    };
+
+    if (editMode) {
+      setEditMode(false);
+      requestAnimationFrame(() => setTimeout(runExport, 140));
+    } else {
+      runExport();
+    }
+  };
+
   // Photo Swapping
   const openPhotoPickerFor = (slotKey) => {
     setActivePhotoSlot(slotKey);
@@ -890,8 +925,8 @@ export default function DigitalProposal() {
       />
 
       {/* ================= TOP TOOLBAR (NO-PRINT) ================= */}
-      <header className="w-full bg-[#161B22] text-white sticky top-0 z-50 px-4 py-2.5 flex items-center justify-between shadow-xl border-b border-white/10 no-print">
-        <div className="flex items-center gap-3">
+      <header className="w-full bg-[#161B22] text-white sticky top-0 z-50 px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xl border-b border-white/10 no-print">
+        <div className="flex items-center justify-between sm:justify-start gap-3">
           <Link
             to="/admin"
             className="flex items-center gap-1.5 text-xs font-semibold text-stone-300 hover:text-white transition-colors"
@@ -900,26 +935,26 @@ export default function DigitalProposal() {
             <span>Admin</span>
           </Link>
           <div className="h-4 w-[1px] bg-white/20 hidden sm:block" />
-          <div className="hidden sm:flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <img src="./images/dreamwed_logo.png" alt="Logo" className="w-5 h-5 object-contain" />
-            <span className="text-xs tracking-wider uppercase font-semibold text-stone-200">
-              Dreamwed Stories • Editorial Proposal
+            <span className="text-[11px] sm:text-xs tracking-wider uppercase font-semibold text-stone-200 truncate">
+              Dreamwed Stories • Proposal
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:pb-0">
           {/* Edit Mode Toggle */}
           <button
             onClick={() => setEditMode(!editMode)}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs shrink-0 ${
               editMode
                 ? "bg-amber-500 text-stone-950 border-amber-400 font-bold"
                 : "bg-white/10 border-white/15 text-stone-200 hover:bg-white/20"
             }`}
           >
             <Edit2 className="w-3.5 h-3.5" />
-            <span>{editMode ? "Edit Mode: ON" : "Edit Proposal"}</span>
+            <span>{editMode ? "Editing" : "Edit"}</span>
           </button>
 
           {/* Dedicated Photo Alignment Button */}
@@ -928,25 +963,25 @@ export default function DigitalProposal() {
               setActiveAlignSlot("coverAlign");
               setAlignModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
             title="Adjust photo focal point alignment & zoom"
           >
             <Sliders className="w-3.5 h-3.5 text-amber-400" />
-            <span>Align Photos</span>
+            <span className="hidden md:inline">Align Photos</span>
           </button>
 
           {/* Quick Pre-Wedding Add Button */}
           <button
             onClick={addPreWeddingEvent}
-            className="px-3 py-1.5 rounded-xl border border-amber-400/40 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-amber-400/40 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-all shadow-xs cursor-pointer shrink-0"
             title="Add Pre-Wedding Coverage column"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">+ Pre-Wedding</span>
+            <span className="hidden sm:inline">Pre-Wedding</span>
           </button>
 
           {/* Upload PDF */}
-          <label className="cursor-pointer px-3 py-1.5 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs">
+          <label className="cursor-pointer px-2.5 sm:px-3 py-1.5 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-stone-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs shrink-0">
             <Upload className="w-3.5 h-3.5 text-amber-300" />
             <span className="hidden sm:inline">
               {isAiProcessing ? "AI Reading..." : "Upload PDF"}
@@ -961,7 +996,7 @@ export default function DigitalProposal() {
               setProposalSearch("");
               setSavedProposalsModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
             title="Browse and edit all saved & existing proposals"
           >
             <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
@@ -971,25 +1006,36 @@ export default function DigitalProposal() {
           {/* Save Proposal Button */}
           <button
             onClick={handleSaveProposal}
-            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
           >
             <Save className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Save</span>
+            <span>Save</span>
           </button>
 
-          {/* Print / Export PDF */}
+          {/* Direct Download PDF */}
+          <button
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            className="px-3 py-1.5 rounded-xl bg-[#D1A852] hover:bg-[#b8913e] disabled:opacity-60 text-stone-950 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{isDownloadingPdf ? "PDF..." : "Download PDF"}</span>
+          </button>
+
+          {/* Print / System PDF */}
           <button
             onClick={handlePrint}
-            className="px-3.5 py-1.5 rounded-xl bg-[#D1A852] hover:bg-[#b8913e] text-stone-950 text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
+            title="Print or System Save as PDF"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Print PDF</span>
+            <span className="hidden sm:inline">Print</span>
           </button>
 
           {/* Share Link */}
           <button
             onClick={copyClientLink}
-            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
             title="Copy proposal link"
           >
             <Share2 className="w-3.5 h-3.5" />
@@ -1015,7 +1061,7 @@ export default function DigitalProposal() {
         {/* --------------------------------------------------------------------- */}
         <section
           id="page-1-cover"
-          className="proposal-page relative w-full max-w-[850px] min-h-[1130px] rounded-sm overflow-hidden shadow-2xl flex flex-col justify-between p-10 sm:p-14 select-none mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none bg-[#FAF8F5]"
+          className="proposal-page relative w-full max-w-[850px] min-h-[640px] sm:min-h-[1130px] rounded-sm overflow-hidden shadow-2xl flex flex-col justify-between p-5 sm:p-14 select-none mb-6 sm:mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none bg-[#FAF8F5]"
         >
           {/* Real foreground <img> element: 100% UNTOUCHED ORIGINAL COLOR GRADING */}
           <img
@@ -1130,7 +1176,7 @@ export default function DigitalProposal() {
         {/* --------------------------------------------------------------------- */}
         <section
           id="page-2-testimonials"
-          className="proposal-page relative w-full max-w-[850px] min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-10 sm:p-14 mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
+          className="proposal-page relative w-full max-w-[850px] min-h-[640px] sm:min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-5 sm:p-14 mb-6 sm:mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
         >
           {/* Top Testimonials Header */}
           <div className="text-center space-y-2 pt-4">
@@ -1213,7 +1259,7 @@ export default function DigitalProposal() {
         {/* --------------------------------------------------------------------- */}
         <section
           id="page-3-package"
-          className="proposal-page relative w-full max-w-[850px] min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-10 sm:p-14 mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
+          className="proposal-page relative w-full max-w-[850px] min-h-[640px] sm:min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-5 sm:p-14 mb-6 sm:mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
         >
           {/* Panoramic Couple Banner Photo with Overlay Typography & Real Foreground <img> (ORIGINAL COLORS 100% PRESERVED) */}
           <div className="relative w-full h-72 sm:h-80 rounded-[24px] overflow-hidden shadow-lg group bg-stone-100">
@@ -1424,7 +1470,7 @@ export default function DigitalProposal() {
         {/* --------------------------------------------------------------------- */}
         <section
           id="page-4-deliverables"
-          className="proposal-page relative w-full max-w-[850px] min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-10 sm:p-14 mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
+          className="proposal-page relative w-full max-w-[850px] min-h-[640px] sm:min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-5 sm:p-14 mb-6 sm:mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
         >
           {/* Top Header */}
           <div className="space-y-1 pt-2">
@@ -1671,7 +1717,7 @@ export default function DigitalProposal() {
         {/* --------------------------------------------------------------------- */}
         <section
           id="page-5-philosophy"
-          className="proposal-page relative w-full max-w-[850px] min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-10 sm:p-14 mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
+          className="proposal-page relative w-full max-w-[850px] min-h-[640px] sm:min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-5 sm:p-14 mb-6 sm:mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
         >
           {/* Top Header */}
           <div className="space-y-2 pt-2">
@@ -1811,7 +1857,7 @@ export default function DigitalProposal() {
         {/* --------------------------------------------------------------------- */}
         <section
           id="page-6-lock-date"
-          className="proposal-page relative w-full max-w-[850px] min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-10 sm:p-14 mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
+          className="proposal-page relative w-full max-w-[850px] min-h-[640px] sm:min-h-[1130px] bg-[#FAF8F5] rounded-sm shadow-2xl flex flex-col justify-between p-5 sm:p-14 mb-6 sm:mb-12 print:mb-0 print:shadow-none print:min-h-screen print:h-screen print:p-12 print:rounded-none"
         >
           {/* Top Header */}
           <div className="text-center space-y-2 pt-4">

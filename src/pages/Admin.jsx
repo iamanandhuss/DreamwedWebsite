@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LogIn, LogOut, ShieldCheck, AlertCircle, Link2, Calendar, CheckCircle2, Check,
@@ -11,8 +11,10 @@ import SEO from "../components/SEO";
 import { downloadPhotosAsZip } from "../utils/zipDownloader";
 import WebsiteMediaManager from "../components/admin/WebsiteMediaManager";
 import AdminVipProposals from "../components/admin/AdminVipProposals";
+import AdminDreamwedOffice from "../components/admin/AdminDreamwedOffice";
 import defaultOfficeBudgets from "../data/defaultOfficeBudgets.json";
 import { getApiBase } from "../utils/safeStorage";
+import { exportElementsToA4Pdf } from "../utils/pdfExporter";
 import { EMBEDDED_GALLERIES } from "../data/embeddedGalleries";
 
 const ADMIN_PASS = "dreamwed2026";
@@ -252,6 +254,19 @@ const Admin = () => {
   };
 
   const saveOfficeBudgetAPI = async (budget) => {
+    const saveLocally = (item) => {
+      const updated = officeBudgets.some(b => b.id === item.id)
+        ? officeBudgets.map(b => b.id === item.id ? item : b)
+        : [item, ...officeBudgets];
+      setOfficeBudgets(updated);
+      try {
+        localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
+      } catch (storageErr) {
+        console.warn("Could not persist budgets to localStorage:", storageErr);
+      }
+      return item;
+    };
+
     try {
       const res = await fetch(`${API_BASE}/api/office/budgets`, {
         method: "POST",
@@ -260,43 +275,49 @@ const Admin = () => {
       });
       if (res.ok) {
         const saved = await res.json();
-        const updated = officeBudgets.some(b => b.id === saved.id)
-          ? officeBudgets.map(b => b.id === saved.id ? saved : b)
-          : [saved, ...officeBudgets];
-        setOfficeBudgets(updated);
-        localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
-        return saved;
+        return saveLocally(saved);
       }
     } catch (e) {
       console.error("Error saving budget, saving locally:", e);
-      const updated = officeBudgets.some(b => b.id === budget.id)
-        ? officeBudgets.map(b => b.id === budget.id ? budget : b)
-        : [budget, ...officeBudgets];
-      setOfficeBudgets(updated);
-      localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
-      return budget;
     }
+    return saveLocally(budget);
   };
 
   const deleteOfficeBudgetAPI = async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/office/budgets/${id}`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        const updated = officeBudgets.filter(b => b.id !== id);
-        setOfficeBudgets(updated);
-        localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
-      }
-    } catch (e) {
-      console.error("Error deleting budget, deleting locally:", e);
+    const deleteLocally = () => {
       const updated = officeBudgets.filter(b => b.id !== id);
       setOfficeBudgets(updated);
-      localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
+      try {
+        localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
+      } catch (storageErr) {
+        console.warn("Could not update localStorage after delete:", storageErr);
+      }
+    };
+
+    try {
+      await fetch(`${API_BASE}/api/office/budgets/${id}`, {
+        method: "DELETE"
+      });
+    } catch (e) {
+      console.error("Error deleting budget, deleting locally:", e);
     }
+    deleteLocally();
   };
 
   const saveOfficeInvoiceAPI = async (invoice) => {
+    const saveLocally = (item) => {
+      const updated = officeInvoices.some(i => i.invoiceNo === item.invoiceNo || i.id === item.id)
+        ? officeInvoices.map(i => (i.invoiceNo === item.invoiceNo || i.id === item.id) ? item : i)
+        : [item, ...officeInvoices];
+      setOfficeInvoices(updated);
+      try {
+        localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(updated));
+      } catch (storageErr) {
+        console.warn("Could not persist invoices to localStorage:", storageErr);
+      }
+      return item;
+    };
+
     try {
       const res = await fetch(`${API_BASE}/api/office/invoices`, {
         method: "POST",
@@ -305,43 +326,46 @@ const Admin = () => {
       });
       if (res.ok) {
         const saved = await res.json();
-        const updated = officeInvoices.some(i => i.invoiceNo === saved.invoiceNo || i.id === saved.id)
-          ? officeInvoices.map(i => (i.invoiceNo === saved.invoiceNo || i.id === saved.id) ? saved : i)
-          : [saved, ...officeInvoices];
-        setOfficeInvoices(updated);
-        localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(updated));
-        return saved;
+        return saveLocally(saved);
       }
     } catch (e) {
       console.error("Error saving invoice, saving locally:", e);
-      const updated = officeInvoices.some(i => i.invoiceNo === invoice.invoiceNo || i.id === invoice.id)
-        ? officeInvoices.map(i => (i.invoiceNo === invoice.invoiceNo || i.id === invoice.id) ? invoice : i)
-        : [invoice, ...officeInvoices];
-      setOfficeInvoices(updated);
-      localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(updated));
-      return invoice;
     }
+    return saveLocally(invoice);
   };
 
   const deleteOfficeInvoiceAPI = async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/office/invoices/${id}`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        const updated = officeInvoices.filter(i => i.invoiceNo !== id && i.id !== id);
-        setOfficeInvoices(updated);
-        localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(updated));
-      }
-    } catch (e) {
-      console.error("Error deleting invoice, deleting locally:", e);
+    const deleteLocally = () => {
       const updated = officeInvoices.filter(i => i.invoiceNo !== id && i.id !== id);
       setOfficeInvoices(updated);
-      localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(updated));
+      try {
+        localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(updated));
+      } catch (storageErr) {
+        console.warn("Could not update localStorage after delete:", storageErr);
+      }
+    };
+
+    try {
+      await fetch(`${API_BASE}/api/office/invoices/${id}`, {
+        method: "DELETE"
+      });
+    } catch (e) {
+      console.error("Error deleting invoice, deleting locally:", e);
     }
+    deleteLocally();
   };
 
   const saveOfficeSettingsAPI = async (settings) => {
+    const saveLocally = (item) => {
+      setOfficeSettings(item);
+      try {
+        localStorage.setItem("vows_and_values_default_rates", JSON.stringify(item));
+      } catch (storageErr) {
+        console.warn("Could not persist settings to localStorage:", storageErr);
+      }
+      return item;
+    };
+
     try {
       const res = await fetch(`${API_BASE}/api/office/settings`, {
         method: "POST",
@@ -350,16 +374,12 @@ const Admin = () => {
       });
       if (res.ok) {
         const saved = await res.json();
-        setOfficeSettings(saved);
-        localStorage.setItem("vows_and_values_default_rates", JSON.stringify(saved));
-        return saved;
+        return saveLocally(saved);
       }
     } catch (e) {
       console.error("Error saving settings, saving locally:", e);
-      setOfficeSettings(settings);
-      localStorage.setItem("vows_and_values_default_rates", JSON.stringify(settings));
-      return settings;
     }
+    return saveLocally(settings);
   };
 
   // ==========================================================
@@ -1944,12 +1964,27 @@ const Admin = () => {
     );
   }
 
+  const adminNavItems = [
+    { id: "overview", label: "📊 Dashboard", icon: <Users size={16} /> },
+    { id: "projects", label: "🗂 Projects", icon: <Package size={16} /> },
+    { id: "bookings", label: "📖 Bookings", icon: <Calendar size={16} />, badge: bookings.filter(b => b.status !== "confirmed" && b.status !== "rejected").length },
+    { id: "clients", label: "👑 Client Portal", icon: <ShieldCheck size={16} /> },
+    { id: "staff", label: "👥 Staff Accounts", icon: <Users size={16} /> },
+    { id: "chats", label: "💬 Chat Room", icon: <MessageSquare size={16} /> },
+    { id: "ai-galleries", label: "💍 Dreamwed Galleries", icon: <Camera size={16} /> },
+    { id: "ai-orders", label: "🧾 Print Orders", icon: <FileText size={16} /> },
+    { id: "budget-tracker", label: "💼 Dreamwed Office", icon: <Package size={16} /> },
+    { id: "invoice-studio", label: "🧾 Invoice Studio", icon: <FileText size={16} /> },
+    { id: "website-media", label: "🖼 Website Media", icon: <ImageIcon size={16} /> },
+    { id: "vip-proposals", label: "✨ VIP Proposals", icon: <Sparkles size={16} /> }
+  ];
+
   return (
     <div className="min-h-screen bg-[#0b0f19] flex text-white font-sans office-theme-container selection:bg-[#d4af37]/30 selection:text-white">
       <SEO title="Admin Control Center" description="Dreamwed Stories secure management portal." noindex={true} />
 
       {/* Desktop Sidebar */}
-      <aside className="w-72 hidden lg:flex flex-col bg-[#131a2b]/95 backdrop-blur-md border-r border-zinc-800/40 h-screen sticky top-0 z-40 p-6 shrink-0 justify-between">
+      <aside className="w-72 hidden lg:flex flex-col bg-[#131a2b]/95 backdrop-blur-md border-r border-zinc-800/40 h-screen sticky top-0 z-40 p-6 shrink-0 justify-between overflow-y-auto">
         <div className="space-y-8">
           {/* Logo */}
           <div className="pb-4 border-b border-zinc-800/40 select-none">
@@ -1961,20 +1996,7 @@ const Admin = () => {
 
           {/* Navigation links */}
           <nav className="space-y-1.5">
-            {[
-              { id: "overview", label: "📊 Dashboard", icon: <Users size={16} /> },
-              { id: "projects", label: "🗂 Projects", icon: <Package size={16} /> },
-              { id: "bookings", label: "📖 Bookings", icon: <Calendar size={16} />, badge: bookings.filter(b => b.status !== "confirmed" && b.status !== "rejected").length },
-              { id: "clients", label: "👑 Client Portal", icon: <ShieldCheck size={16} /> },
-              { id: "staff", label: "👥 Staff Accounts", icon: <Users size={16} /> },
-              {id: "chats", label: "💬 Chat Room", icon: <MessageSquare size={16} />},
-              {id: "ai-galleries", label: "💍 Dreamwed Galleries", icon: <Camera size={16} />},
-              {id: "ai-orders", label: "🧾 Print Orders", icon: <FileText size={16} />},
-              { id: "budget-tracker", label: "💰 Budget Tracker", icon: <Package size={16} /> },
-              { id: "invoice-studio", label: "🧾 Invoice Studio", icon: <FileText size={16} /> },
-              { id: "website-media", label: "🖼 Website Media", icon: <ImageIcon size={16} /> },
-              { id: "vip-proposals", label: "✨ VIP Proposals", icon: <Sparkles size={16} /> }
-            ].map((item) => (
+            {adminNavItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => {
@@ -2040,9 +2062,9 @@ const Admin = () => {
               animate={{ x: 0 }}
               exit={{ x: -280 }}
               transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-              className="fixed top-0 bottom-0 left-0 w-80 bg-[#131a2b] border-r border-zinc-800/40 z-50 p-6 flex flex-col justify-between lg:hidden"
+              className="fixed top-0 bottom-0 left-0 w-72 max-w-[85vw] bg-[#131a2b] border-r border-zinc-800/40 z-50 p-5 flex flex-col justify-between overflow-y-auto lg:hidden"
             >
-              <div className="space-y-8">
+              <div className="space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-zinc-800/40">
                   <div>
                     <span className="text-[#d4af37] font-bold text-[9px] tracking-[0.25em] uppercase block mb-1">Dreamwed Stories</span>
@@ -2056,18 +2078,7 @@ const Admin = () => {
                 </div>
 
                 <nav className="space-y-1.5">
-                  {[
-                    { id: "overview", label: "📊 Dashboard", icon: <Users size={16} /> },
-                    { id: "projects", label: "🗂 Projects", icon: <Package size={16} /> },
-                    { id: "bookings", label: "📖 Bookings", icon: <Calendar size={16} />, badge: bookings.filter(b => b.status !== "confirmed" && b.status !== "rejected").length },
-                    { id: "clients", label: "👑 Client Portal", icon: <ShieldCheck size={16} /> },
-                    { id: "staff", label: "👥 Staff Accounts", icon: <Users size={16} /> },
-                    {id: "chats", label: "💬 Chat Room", icon: <MessageSquare size={16} />},
-                    { id: "budget-tracker", label: "💰 Budget Tracker", icon: <Package size={16} /> },
-                    { id: "invoice-studio", label: "🧾 Invoice Studio", icon: <FileText size={16} /> },
-                    { id: "website-media", label: "🖼 Website Media", icon: <ImageIcon size={16} /> },
-                    { id: "vip-proposals", label: "✨ VIP Proposals", icon: <Sparkles size={16} /> }
-                  ].map((item) => (
+                  {adminNavItems.map((item) => (
                     <button
                       key={item.id}
                       onClick={() => {
@@ -2096,7 +2107,7 @@ const Admin = () => {
                 </nav>
               </div>
 
-              <div className="pt-4 border-t border-zinc-800/40">
+              <div className="pt-4 mt-4 border-t border-zinc-800/40">
                 <button 
                   onClick={handleLogout}
                   className="w-full py-3 bg-zinc-850 hover:bg-red-500/10 hover:text-red-400 text-zinc-400 rounded-xl transition-all flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider cursor-pointer"
@@ -2113,24 +2124,25 @@ const Admin = () => {
       {/* Main Workspace Pane */}
       <div className="flex-1 min-h-screen flex flex-col overflow-x-hidden">
         {/* Workspace Top Header Bar */}
-        <header className="h-16 px-6 lg:px-8 border-b border-zinc-800/40 flex items-center justify-between sticky top-0 bg-[#0b0f19]/80 backdrop-blur-md z-30 select-none">
-          <div className="flex items-center gap-4">
+        <header className="h-16 px-4 sm:px-6 lg:px-8 border-b border-zinc-800/40 flex items-center justify-between sticky top-0 bg-[#0b0f19]/80 backdrop-blur-md z-30 select-none">
+          <div className="flex items-center gap-3 min-w-0">
             <button 
               onClick={() => setShowMobileSidebar(true)}
-              className="lg:hidden p-2 bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white rounded-xl cursor-pointer"
+              className="lg:hidden p-2 bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white rounded-xl cursor-pointer shrink-0"
+              aria-label="Open menu"
             >
-              <Users size={16} />
+              <Sliders size={16} />
             </button>
-            <h2 className="text-sm font-bold text-white uppercase tracking-widest hidden sm:block">
+            <h2 className="text-xs sm:text-sm font-bold text-white uppercase tracking-widest truncate">
               {activeTab === "overview" && "Dashboard Overview"}
               {activeTab === "projects" && "Client Deliverables & Projects"}
               {activeTab === "bookings" && "Booking Registrations"}
               {activeTab === "clients" && "Client Workspace Portal"}
               {activeTab === "staff" && "Crew & Staff Management"}
               {activeTab === "chats" && "Client Communication"}
-              {activeTab === "ai-galleries" && "AI face Gallery Database"}
+              {activeTab === "ai-galleries" && "AI Face Gallery Database"}
               {activeTab === "ai-orders" && "Print Frame Orders"}
-              {activeTab === "budget-tracker" && "Budget Planner & Settings"}
+              {activeTab === "budget-tracker" && "Dreamwed Office"}
               {activeTab === "invoice-studio" && "Tax Invoice Studio"}
               {activeTab === "website-media" && "Website Media & Cloudinary CDN"}
               {activeTab === "vip-proposals" && "VIP Client Proposals Studio"}
@@ -4506,965 +4518,20 @@ const Admin = () => {
         )}
 
         {activeTab === "budget-tracker" && (
-          <div className="space-y-6 text-left office-theme-container bg-[#0b0f19] p-6 sm:p-8 rounded-[32px] border border-zinc-800/40">
-            {/* Header section */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h2 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl text-white font-light">
-                  Budget <span className="italic font-serif text-[#b4975a]">Tracker &amp; Planner</span>
-                </h2>
-                <p className="text-zinc-500 text-[11px] font-light mt-1">Manage studio expenses, calculate profit margins, and track crew allocations.</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                <button
-                  onClick={() => setShowSettingsModal(true)}
-                  className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2.5 px-4 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <Settings size={14} className="text-[#b4975a]" /> Configure Defaults
-                </button>
-                <button
-                  onClick={handleExportBudgets}
-                  className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2.5 px-4 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <Download size={14} /> Export Budgets
-                </button>
-                <label className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2.5 px-4 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer select-none">
-                  <Upload size={14} /> Import JSON
-                  <input type="file" accept=".json" onChange={handleImportBudgets} className="hidden" />
-                </label>
-                {!selectedBudget ? (
-                  <button
-                    onClick={handleCreateNewBudget}
-                    className="bg-[#b4975a] hover:bg-[#c5ab73] text-zinc-950 font-bold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-[#b4975a]/10"
-                  >
-                    <Plus size={14} /> Track Budget
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleSaveBudget(selectedBudget)}
-                    className="bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-green-600/10"
-                  >
-                    <Save size={14} /> Save Budget Changes
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* View switching */}
-            {!selectedBudget ? (
-              <>
-                {/* KPI cards */}
-                {(() => {
-                  let totalRev = 0, totalExp = 0, totalProf = 0;
-                  officeBudgets.forEach(b => {
-                    const fin = calculateBudgetFinancials(b);
-                    totalRev += fin.packagePrice;
-                    totalExp += fin.totalExpense;
-                    totalProf += fin.netProfit;
-                  });
-                  const avgMargin = totalRev > 0 ? Math.round((totalProf / totalRev) * 100) : 0;
-                  return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-12 h-12 bg-amber-500/3 rounded-full blur-lg pointer-events-none" />
-                        <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider">Total Revenue</span>
-                        <h4 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-2xl text-[#b4975a] font-light mt-1">₹ {formatCurrency(totalRev)}</h4>
-                      </div>
-                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-12 h-12 bg-red-500/3 rounded-full blur-lg pointer-events-none" />
-                        <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider">Total Expenses</span>
-                        <h4 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-2xl text-red-500/80 font-light mt-1">₹ {formatCurrency(totalExp)}</h4>
-                      </div>
-                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-12 h-12 bg-green-500/3 rounded-full blur-lg pointer-events-none" />
-                        <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider">Total Net Profit</span>
-                        <h4 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-2xl text-green-500/80 font-light mt-1">₹ {formatCurrency(totalProf)}</h4>
-                      </div>
-                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-12 h-12 bg-[#b4975a]/3 rounded-full blur-lg pointer-events-none" />
-                        <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider">Avg Profit Margin</span>
-                        <h4 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-2xl text-white font-light mt-1">{avgMargin}%</h4>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Search & filters */}
-                <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 bg-zinc-950 border border-zinc-800 p-4 rounded-2xl">
-                  <div className="relative flex-1">
-                    <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" />
-                    <input
-                      type="text"
-                      placeholder="Search events by client name, venue..."
-                      value={budgetSearch}
-                      onChange={(e) => setBudgetSearch(e.target.value)}
-                      className="bg-zinc-900 border border-zinc-850 rounded-xl pl-10 pr-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                    />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider whitespace-nowrap">Sort By</span>
-                    <select
-                      value={budgetSort}
-                      onChange={(e) => setBudgetSort(e.target.value)}
-                      className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none cursor-pointer"
-                    >
-                      <option value="newest">Newest First</option>
-                      <option value="oldest">Oldest First</option>
-                      <option value="revenue-high">Revenue: High to Low</option>
-                      <option value="profit-high">Profit: High to Low</option>
-                      <option value="margin-high">Margin %: High to Low</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Budget lists */}
-                {(() => {
-                  const filtered = officeBudgets
-                    .filter(b => 
-                      (b.clientName || "").toLowerCase().includes(budgetSearch.toLowerCase()) ||
-                      (b.location || "").toLowerCase().includes(budgetSearch.toLowerCase())
-                    )
-                    .sort((a, b) => {
-                      if (budgetSort === "newest") return new Date(b.createdAt) - new Date(a.createdAt);
-                      if (budgetSort === "oldest") return new Date(a.createdAt) - new Date(b.createdAt);
-                      const fa = calculateBudgetFinancials(a);
-                      const fb = calculateBudgetFinancials(b);
-                      if (budgetSort === "revenue-high") return fb.packagePrice - fa.packagePrice;
-                      if (budgetSort === "profit-high") return fb.netProfit - fa.netProfit;
-                      if (budgetSort === "margin-high") return fb.marginPercent - fa.marginPercent;
-                      return 0;
-                    });
-
-                  if (filtered.length === 0) {
-                    return (
-                      <div className="text-center py-16 border border-zinc-800 rounded-[28px] text-zinc-500 text-xs font-light bg-zinc-950/20">
-                        No wedding budgets tracked yet. Click "Track Budget" to start!
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                      {filtered.map(b => {
-                        const fin = calculateBudgetFinancials(b);
-                        const marginText = fin.marginPercent >= 40 ? "High Margin" : fin.marginPercent >= 20 ? "Healthy" : fin.marginPercent > 0 ? "Low Margin" : fin.marginPercent === 0 ? "Break Even" : "Loss Alert";
-                        const marginColor = fin.marginPercent >= 40 ? "bg-green-500/10 text-green-500 border border-green-500/20" : fin.marginPercent >= 20 ? "bg-amber-500/10 text-amber-500 border border-amber-500/20" : "bg-red-500/10 text-red-500 border border-red-500/20";
-                        return (
-                          <div key={b.id} className="bg-zinc-950 border border-zinc-800 p-5 rounded-2xl space-y-4 text-left relative overflow-hidden flex flex-col justify-between">
-                            <div className="absolute top-0 right-0 w-24 h-24 bg-[#b4975a]/2 rounded-full blur-xl pointer-events-none" />
-                            <div className="space-y-1">
-                              <div className="flex justify-between items-start gap-2">
-                                <h3 className="font-bold text-white text-base truncate pr-2">{b.clientName}</h3>
-                                <span className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${marginColor}`}>{marginText}</span>
-                              </div>
-                              <p className="text-zinc-500 text-xs flex items-center gap-1">
-                                <Calendar size={12} className="text-zinc-600" /> {b.date || "TBD Date"} &bull; {b.location || "Venue TBD"}
-                              </p>
-                            </div>
-                            
-                            <div className="grid grid-cols-3 gap-2 border-y border-zinc-900 py-3 text-xs select-none">
-                              <div>
-                                <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-bold">Revenue</span>
-                                <span className="text-white font-bold block mt-0.5">₹ {formatCurrency(fin.packagePrice)}</span>
-                              </div>
-                              <div>
-                                <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-bold">Expenses</span>
-                                <span className="text-red-400 font-bold block mt-0.5">₹ {formatCurrency(fin.totalExpense)}</span>
-                              </div>
-                              <div>
-                                <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-bold">Net Profit</span>
-                                <span className="text-green-400 font-bold block mt-0.5">₹ {formatCurrency(fin.netProfit)} ({fin.marginPercent}%)</span>
-                              </div>
-                            </div>
-
-                            <div className="flex justify-between items-center gap-2 pt-1">
-                              <button
-                                onClick={() => {
-                                  setSelectedBudget(JSON.parse(JSON.stringify(b))); // clone to edit
-                                  setBudgetEditorTab("basics");
-                                }}
-                                className="flex-1 bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2 rounded-xl text-xs border border-zinc-800 transition-all text-center cursor-pointer"
-                              >
-                                Edit Planner
-                              </button>
-                              <button
-                                onClick={() => handleOpenProposalFromBudget(b)}
-                                className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold py-2 px-3 rounded-xl text-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
-                                title="Open & Edit Proposal"
-                              >
-                                <Edit3 size={12} /> Proposal
-                              </button>
-                              <button
-                                onClick={() => handleDuplicateBudget(b)}
-                                className="bg-zinc-900 hover:bg-zinc-850 text-white border border-zinc-800 hover:border-zinc-700 p-2 rounded-xl transition-all cursor-pointer"
-                                title="Duplicate"
-                              >
-                                <Copy size={13} />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteBudget(b.id)}
-                                className="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer"
-                                title="Delete"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-              </>
-            ) : (
-              /* Split Screen Workspace Editor */
-              <div className="space-y-6">
-                <div className="flex items-center justify-between bg-zinc-950 border border-zinc-800 p-4 rounded-2xl">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setSelectedBudget(null)}
-                      className="bg-zinc-900 hover:bg-zinc-850 text-white p-2 rounded-xl border border-zinc-800 transition-all cursor-pointer"
-                    >
-                      <ArrowLeft size={14} />
-                    </button>
-                    <div>
-                      <h3 className="font-bold text-white text-sm">Editing Budget: {selectedBudget.clientName}</h3>
-                      <p className="text-zinc-500 text-[10px] mt-0.5">{selectedBudget.location || "Venue TBD"} &bull; {selectedBudget.date || "Date TBD"}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      onClick={() => handleOpenProposalFromBudget(selectedBudget)}
-                      className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-bold py-2 px-4 rounded-xl text-xs border border-amber-500/30 transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                      <Edit3 size={13} /> Edit Proposal
-                    </button>
-                    <button
-                      onClick={() => handlePrintBudgetReport(selectedBudget)}
-                      className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2 px-4 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                      <Printer size={13} /> PDF Report
-                    </button>
-                    <button
-                      onClick={() => handleSaveBudget(selectedBudget)}
-                      className="bg-[#b4975a] hover:bg-[#c5ab73] text-zinc-950 font-bold py-2 px-4 rounded-xl text-xs transition-all flex items-center gap-2 cursor-pointer shadow-md shadow-[#b4975a]/10"
-                    >
-                      <Save size={13} /> Save Changes
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-                  {/* Left input workspace panel */}
-                  <div className="lg:col-span-2 bg-zinc-950 border border-zinc-800 rounded-3xl p-6 space-y-6">
-                    {/* Navigation inside editor */}
-                    <div className="flex border-b border-zinc-850 pb-1 gap-1 overflow-x-auto whitespace-nowrap scrollbar-hide select-none">
-                      {[
-                        { id: "basics", label: "Basics & Travel" },
-                        { id: "crew", label: "Media Crew" },
-                        { id: "std", label: "Save the Date" },
-                        { id: "albums", label: "Albums & Frames" },
-                        { id: "outputs", label: "Outputs & Custom" }
-                      ].map(t => (
-                        <button
-                          key={t.id}
-                          onClick={() => setBudgetEditorTab(t.id)}
-                          className={`px-4 py-2 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                            budgetEditorTab === t.id
-                              ? "border-[#b4975a] text-[#b4975a]"
-                              : "border-transparent text-zinc-500 hover:text-zinc-300"
-                          }`}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Basics tab content */}
-                    {budgetEditorTab === "basics" && (
-                      <div className="space-y-5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Budgeting Mode</label>
-                            <select
-                              value={selectedBudget.budgetMode || "standard"}
-                              onChange={(e) => updateBudgetField("budgetMode", e.target.value)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full cursor-pointer"
-                            >
-                              <option value="standard">Standard (Input Revenue)</option>
-                              <option value="inverse">Inverse (Input Target Profit)</option>
-                            </select>
-                          </div>
-                          {selectedBudget.budgetMode === "inverse" ? (
-                            <div className="space-y-1.5">
-                              <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Target Net Profit (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.targetProfit || 0}
-                                onChange={(e) => updateBudgetField("targetProfit", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                          ) : (
-                            <div className="space-y-1.5">
-                              <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Package Price / Revenue (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.packagePrice || 0}
-                                onChange={(e) => updateBudgetField("packagePrice", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Client / Couple Name</label>
-                          <input
-                            type="text"
-                            value={selectedBudget.clientName || ""}
-                            onChange={(e) => updateBudgetField("clientName", e.target.value)}
-                            className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Event Venue / Location</label>
-                            <input
-                              type="text"
-                              value={selectedBudget.location || ""}
-                              onChange={(e) => updateBudgetField("location", e.target.value)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                          </div>
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Event Start Date</label>
-                            <input
-                              type="date"
-                              value={selectedBudget.date || ""}
-                              onChange={(e) => updateBudgetField("date", e.target.value)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="border-t border-zinc-850 pt-4 space-y-4">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">Logistics &amp; Travel Expenses</h4>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div className="space-y-1.5">
-                              <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Travel Cost (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.travelCharge || 0}
-                                onChange={(e) => updateBudgetField("travelCharge", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                              <label className="flex items-center gap-2 mt-1 cursor-pointer select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedBudget.travelPaidByCustomer || false}
-                                  onChange={(e) => updateBudgetField("travelPaidByCustomer", e.target.checked)}
-                                  className="rounded border-zinc-800 text-[#b4975a] bg-zinc-900 focus:ring-0"
-                                />
-                                <span className="text-[10px] text-zinc-400 font-medium">Paid by client</span>
-                              </label>
-                            </div>
-                            <div className="space-y-1.5">
-                              <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Stay / Accommodation (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.stayExpense || 0}
-                                onChange={(e) => updateBudgetField("stayExpense", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="space-y-1.5">
-                              <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Food / Catering (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.foodExpense || 0}
-                                onChange={(e) => updateBudgetField("foodExpense", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Events list coverage scheduler */}
-                        <div className="border-t border-zinc-850 pt-4 space-y-3">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-xs font-bold text-white uppercase tracking-wider">Events Schedule &amp; Coverage</h4>
-                            <button
-                              onClick={handleAddEventToBudget}
-                              className="bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-white font-bold py-1 px-3 rounded-lg text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
-                            >
-                              <Plus size={11} /> Add Event
-                            </button>
-                          </div>
-                          <div className="space-y-2">
-                            {(selectedBudget.eventsList || []).map((ev, index) => (
-                              <div key={ev.id} className="flex gap-3 items-center">
-                                <input
-                                  type="text"
-                                  value={ev.name}
-                                  onChange={(e) => updateBudgetEventItem(index, "name", e.target.value)}
-                                  placeholder="e.g. Wedding Ceremony, Haldi"
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                />
-                                <input
-                                  type="date"
-                                  value={ev.date}
-                                  onChange={(e) => updateBudgetEventItem(index, "date", e.target.value)}
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-36"
-                                />
-                                <button
-                                  onClick={() => handleRemoveEventFromBudget(index)}
-                                  className="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Crew tab content */}
-                    {budgetEditorTab === "crew" && (
-                      <div className="space-y-6">
-                        {/* Photographers list */}
-                        <div className="space-y-3">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                              <Camera size={13} className="text-[#b4975a]" /> Photographers Coverage
-                            </h4>
-                            <button
-                              onClick={() => handleAddCrewMember("photographers")}
-                              className="bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-white font-bold py-1 px-3 rounded-lg text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
-                            >
-                              <Plus size={11} /> Add Photographer
-                            </button>
-                          </div>
-                          <div className="space-y-2">
-                            {(selectedBudget.photographers || []).map((p, index) => (
-                              <div key={p.id} className="flex gap-3 items-center bg-zinc-900/20 p-3 rounded-xl border border-zinc-850/50">
-                                <input
-                                  type="text"
-                                  value={p.name}
-                                  onChange={(e) => updateCrewMember("photographers", index, "name", e.target.value)}
-                                  placeholder="Photographer Name"
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                />
-                                <div className="relative w-32 shrink-0">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    value={p.charge}
-                                    onChange={(e) => updateCrewMember("photographers", index, "charge", parseFloat(e.target.value) || 0)}
-                                    className="bg-zinc-900 border border-zinc-850 rounded-xl pl-6 pr-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                  />
-                                </div>
-                                <label className="flex items-center gap-1.5 shrink-0 select-none cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={p.isMe || false}
-                                    onChange={(e) => updateCrewMember("photographers", index, "isMe", e.target.checked)}
-                                    className="rounded border-zinc-800 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                                  />
-                                  <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">I did it</span>
-                                </label>
-                                <button
-                                  onClick={() => handleRemoveCrewMember("photographers", index)}
-                                  className="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Videographers list */}
-                        <div className="space-y-3 border-t border-zinc-850 pt-5">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                              <Video size={13} className="text-[#b4975a]" /> Cinematographers Coverage
-                            </h4>
-                            <button
-                              onClick={() => handleAddCrewMember("videographers")}
-                              className="bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-white font-bold py-1 px-3 rounded-lg text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
-                            >
-                              <Plus size={11} /> Add Cinematographer
-                            </button>
-                          </div>
-                          <div className="space-y-2">
-                            {(selectedBudget.videographers || []).map((v, index) => (
-                              <div key={v.id} className="flex gap-3 items-center bg-zinc-900/20 p-3 rounded-xl border border-zinc-850/50">
-                                <input
-                                  type="text"
-                                  value={v.name}
-                                  onChange={(e) => updateCrewMember("videographers", index, "name", e.target.value)}
-                                  placeholder="Cinematographer Name"
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                />
-                                <div className="relative w-32 shrink-0">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    value={v.charge}
-                                    onChange={(e) => updateCrewMember("videographers", index, "charge", parseFloat(e.target.value) || 0)}
-                                    className="bg-zinc-900 border border-zinc-850 rounded-xl pl-6 pr-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                  />
-                                </div>
-                                <label className="flex items-center gap-1.5 shrink-0 select-none cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={v.isMe || false}
-                                    onChange={(e) => updateCrewMember("videographers", index, "isMe", e.target.checked)}
-                                    className="rounded border-zinc-800 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                                  />
-                                  <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">I did it</span>
-                                </label>
-                                <button
-                                  onClick={() => handleRemoveCrewMember("videographers", index)}
-                                  className="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Drone operators charge */}
-                        <div className="space-y-1.5 border-t border-zinc-850 pt-5">
-                          <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-1.5">Drone / Aerial Coverage Charge (₹)</label>
-                          <input
-                            type="number"
-                            value={selectedBudget.droneCharge || 0}
-                            onChange={(e) => updateBudgetField("droneCharge", parseFloat(e.target.value) || 0)}
-                            className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Save the Date tab */}
-                    {budgetEditorTab === "std" && (
-                      <div className="space-y-5">
-                        <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                          <Heart size={13} className="text-[#b4975a]" /> Save the Date / Pre-Shoot Expenses
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-zinc-900/10 border border-zinc-850 p-5 rounded-2xl">
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Photographer Cost (₹)</label>
-                            <input
-                              type="number"
-                              value={selectedBudget.stdPhotoCharge || 0}
-                              onChange={(e) => updateBudgetField("stdPhotoCharge", parseFloat(e.target.value) || 0)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                            <label className="flex items-center gap-1.5 mt-1 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={selectedBudget.stdPhotoIsMe || false}
-                                onChange={(e) => updateBudgetField("stdPhotoIsMe", e.target.checked)}
-                                className="rounded border-zinc-800 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                              />
-                              <span className="text-[9px] text-[#b4975a] font-bold uppercase tracking-wider">I am the photographer</span>
-                            </label>
-                          </div>
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Cinematographer Cost (₹)</label>
-                            <input
-                              type="number"
-                              value={selectedBudget.stdVideoCharge || 0}
-                              onChange={(e) => updateBudgetField("stdVideoCharge", parseFloat(e.target.value) || 0)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                            <label className="flex items-center gap-1.5 mt-1 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={selectedBudget.stdVideoIsMe || false}
-                                onChange={(e) => updateBudgetField("stdVideoIsMe", e.target.checked)}
-                                className="rounded border-zinc-800 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                              />
-                              <span className="text-[9px] text-[#b4975a] font-bold uppercase tracking-wider">I am the videographer</span>
-                            </label>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Per Photo Print Fee (₹)</label>
-                            <input
-                              type="number"
-                              value={selectedBudget.stdPerPhotoCharge || 0}
-                              onChange={(e) => updateBudgetField("stdPerPhotoCharge", parseFloat(e.target.value) || 0)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                          </div>
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Number of Photos</label>
-                            <input
-                              type="number"
-                              value={selectedBudget.stdPhotoQty || 0}
-                              onChange={(e) => updateBudgetField("stdPhotoQty", parseInt(e.target.value) || 0)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                          </div>
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Video Editing Fee (₹)</label>
-                            <input
-                              type="number"
-                              value={selectedBudget.stdEditingCharge || 0}
-                              onChange={(e) => updateBudgetField("stdEditingCharge", parseFloat(e.target.value) || 0)}
-                              className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Albums & Frames tab */}
-                    {budgetEditorTab === "albums" && (
-                      <div className="space-y-6">
-                        <div className="space-y-3">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                            <BookOpen size={13} className="text-[#b4975a]" /> Wedding Albums Specifications
-                          </h4>
-                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                            <div className="space-y-1.5">
-                              <label className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider">Album Qty</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.albumQty || 0}
-                                onChange={(e) => updateBudgetField("albumQty", parseInt(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="space-y-1.5">
-                              <label className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider">Cover Cost (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.albumCoverCharge || 0}
-                                onChange={(e) => updateBudgetField("albumCoverCharge", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="space-y-1.5">
-                              <label className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider">Total Leafs/Sheets</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.albumLeafs || 0}
-                                onChange={(e) => updateBudgetField("albumLeafs", parseInt(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="space-y-1.5">
-                              <label className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider">Leaf Print Rate (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.albumLeafCharge || 0}
-                                onChange={(e) => updateBudgetField("albumLeafCharge", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="space-y-1.5">
-                              <label className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider">Design / Leaf (₹)</label>
-                              <input
-                                type="number"
-                                value={selectedBudget.albumDesigningCharge || 0}
-                                onChange={(e) => updateBudgetField("albumDesigningCharge", parseFloat(e.target.value) || 0)}
-                                className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Wall mount frames list */}
-                        <div className="space-y-3 border-t border-zinc-850 pt-5">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                              <FileText size={13} className="text-[#b4975a]" /> Wall Mount Framed Prints
-                            </h4>
-                            <button
-                              onClick={() => handleAddCrewMember("frames")}
-                              className="bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-white font-bold py-1 px-3 rounded-lg text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
-                            >
-                              <Plus size={11} /> Add Frame
-                            </button>
-                          </div>
-                          <div className="space-y-2">
-                            {(selectedBudget.frames || []).map((f, index) => (
-                              <div key={f.id} className="flex gap-3 items-center">
-                                <input
-                                  type="text"
-                                  value={f.size}
-                                  onChange={(e) => updateCrewMember("frames", index, "size", e.target.value)}
-                                  placeholder="Frame Size, e.g. 12x18, 20x30"
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                />
-                                <div className="w-20 shrink-0">
-                                  <input
-                                    type="number"
-                                    value={f.qty}
-                                    placeholder="Qty"
-                                    onChange={(e) => updateCrewMember("frames", index, "qty", parseInt(e.target.value) || 1)}
-                                    className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-center"
-                                  />
-                                </div>
-                                <div className="relative w-28 shrink-0">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    value={f.charge}
-                                    placeholder="Rate"
-                                    onChange={(e) => updateCrewMember("frames", index, "charge", parseFloat(e.target.value) || 0)}
-                                    className="bg-zinc-900 border border-zinc-850 rounded-xl pl-6 pr-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                  />
-                                </div>
-                                <button
-                                  onClick={() => handleRemoveCrewMember("frames", index)}
-                                  className="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Outputs & Custom tab */}
-                    {budgetEditorTab === "outputs" && (
-                      <div className="space-y-6">
-                        <div className="space-y-3">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">Deliverables &amp; Post Production</h4>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-3 bg-zinc-900/20 p-4 rounded-xl border border-zinc-850">
-                              <label className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">Media deliverables inclusions</label>
-                              <div className="space-y-2 text-xs">
-                                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedBudget.includeHdHighlight || false}
-                                    onChange={(e) => updateBudgetField("includeHdHighlight", e.target.checked)}
-                                    className="rounded border-zinc-850 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                                  />
-                                  <span className="text-zinc-300">HD Cinematic Film / Highlight</span>
-                                </label>
-                                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedBudget.includeReel || false}
-                                    onChange={(e) => updateBudgetField("includeReel", e.target.checked)}
-                                    className="rounded border-zinc-850 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                                  />
-                                  <span className="text-zinc-300">Instagram Reel / Teaser</span>
-                                </label>
-                                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedBudget.includeFullHd || false}
-                                    onChange={(e) => updateBudgetField("includeFullHd", e.target.checked)}
-                                    className="rounded border-zinc-850 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                                  />
-                                  <span className="text-zinc-300">Full Video Output / Documentation</span>
-                                </label>
-                                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedBudget.include2Frames || false}
-                                    onChange={(e) => updateBudgetField("include2Frames", e.target.checked)}
-                                    className="rounded border-zinc-850 text-[#b4975a] bg-zinc-900 focus:ring-0 w-3.5 h-3.5"
-                                  />
-                                  <span className="text-zinc-300">Complimentary 2x Keepsake Frames</span>
-                                </label>
-                              </div>
-                            </div>
-
-                            <div className="space-y-4">
-                              <div className="space-y-1.5">
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Video Editor Fee (₹)</label>
-                                <input
-                                  type="number"
-                                  value={selectedBudget.videoEditingCharge || 0}
-                                  onChange={(e) => updateBudgetField("videoEditingCharge", parseFloat(e.target.value) || 0)}
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                                />
-                              </div>
-                              <div className="space-y-1.5">
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Deliverable USB/Pendrives Cost (₹)</label>
-                                <input
-                                  type="number"
-                                  value={selectedBudget.pendriveCharge || 0}
-                                  onChange={(e) => updateBudgetField("pendriveCharge", parseFloat(e.target.value) || 0)}
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-4 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Custom Extra Expenses */}
-                        <div className="space-y-3 border-t border-zinc-850 pt-5">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                              <Sliders size={13} className="text-[#b4975a]" /> Custom Add-on Expenses
-                            </h4>
-                            <button
-                              onClick={() => handleAddCrewMember("customExpenses")}
-                              className="bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-white font-bold py-1 px-3 rounded-lg text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
-                            >
-                              <Plus size={11} /> Add Expense
-                            </button>
-                          </div>
-                          <div className="space-y-2">
-                            {(selectedBudget.customExpenses || []).map((c, index) => (
-                              <div key={c.id} className="flex gap-3 items-center">
-                                <input
-                                  type="text"
-                                  value={c.name}
-                                  onChange={(e) => updateCrewMember("customExpenses", index, "name", e.target.value)}
-                                  placeholder="Expense description, e.g. Helicopter rental, specific drone upgrade"
-                                  className="bg-zinc-900 border border-zinc-850 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                />
-                                <div className="relative w-36 shrink-0">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    value={c.charge}
-                                    placeholder="Expense rate"
-                                    onChange={(e) => updateCrewMember("customExpenses", index, "charge", parseFloat(e.target.value) || 0)}
-                                    className="bg-zinc-900 border border-zinc-850 rounded-xl pl-6 pr-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                  />
-                                </div>
-                                <button
-                                  onClick={() => handleRemoveCrewMember("customExpenses", index)}
-                                  className="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right live calculations dashboard panel */}
-                  {(() => {
-                    const fin = calculateBudgetFinancials(selectedBudget);
-                    const marginText = fin.marginPercent >= 40 ? "High Profitability" : fin.marginPercent >= 20 ? "Healthy Profit" : fin.marginPercent > 0 ? "Low Profit" : fin.marginPercent === 0 ? "Break Even" : "Net Loss Alert";
-                    const marginColor = fin.marginPercent >= 40 ? "text-green-400" : fin.marginPercent >= 20 ? "text-amber-400" : "text-red-400";
-                    return (
-                      <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 space-y-5 sticky top-24 select-none">
-                        <div className="space-y-1 border-b border-zinc-900 pb-3">
-                          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Financial Performance</span>
-                          <h4 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-2xl text-white font-light flex justify-between items-center">
-                            Summary Output
-                            <span className={`text-xs px-2 py-0.5 rounded border border-zinc-800 font-bold uppercase tracking-wider bg-zinc-900 ${marginColor}`}>{marginText}</span>
-                          </h4>
-                        </div>
-
-                        <div className="space-y-3 text-xs leading-relaxed">
-                          <div className="flex justify-between items-center">
-                            <span className="text-zinc-500">Gross Revenue (Revenue)</span>
-                            <span className="text-white font-bold">₹ {formatCurrency(fin.packagePrice)}</span>
-                          </div>
-                          
-                          <div className="space-y-2 border-t border-zinc-900/60 pt-3">
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-zinc-500">Logistics (Travel, Stay, Food)</span>
-                              <span className="text-zinc-400">₹ {formatCurrency(fin.logisticsExpense)}</span>
-                            </div>
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-zinc-500">Media Crew &amp; Drone Cost</span>
-                              <span className="text-zinc-400">₹ {formatCurrency(fin.crewExpense)}</span>
-                            </div>
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-zinc-500">Save the Date Expenses</span>
-                              <span className="text-zinc-400">₹ {formatCurrency(fin.stdExpense)}</span>
-                            </div>
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-zinc-500">Albums (Cover, printing, design)</span>
-                              <span className="text-zinc-400">₹ {formatCurrency(fin.albumExpense)}</span>
-                            </div>
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-zinc-500">Wall Keepsake Frames</span>
-                              <span className="text-zinc-400">₹ {formatCurrency(fin.framesExpense)}</span>
-                            </div>
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-zinc-500">Video Editing &amp; Media</span>
-                              <span className="text-zinc-400">₹ {formatCurrency(fin.mediaExpense)}</span>
-                            </div>
-                            {fin.customExpense > 0 && (
-                              <div className="flex justify-between items-center text-[11px]">
-                                <span className="text-zinc-500">Custom Add-on Expenses</span>
-                                <span className="text-zinc-400">₹ {formatCurrency(fin.customExpense)}</span>
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex justify-between items-center border-t border-zinc-900 pt-3 font-bold text-sm select-all">
-                            <span className="text-zinc-400">Total Project Expense</span>
-                            <span className="text-red-400 font-bold">₹ {formatCurrency(fin.totalExpense)}</span>
-                          </div>
-
-                          <div className="flex justify-between items-center border-t border-zinc-900 pt-3 font-bold text-sm select-all">
-                            <span className="text-zinc-400">Net Studio Profit</span>
-                            <span className={`${fin.netProfit >= 0 ? "text-green-400" : "text-red-400"} font-bold`}>
-                              ₹ {formatCurrency(fin.netProfit)} ({fin.marginPercent}%)
-                            </span>
-                          </div>
-
-                          {/* My Personal Crew Earnings highlight */}
-                          <div className={`${fin.myTotalEarnings >= 0 ? "bg-[#b4975a]/5 border-[#b4975a]/15" : "bg-red-500/5 border-red-500/20"} border p-4 rounded-2xl flex flex-col gap-1 mt-4`}>
-                            <span className="text-zinc-400 text-[10px] uppercase font-black tracking-wider flex items-center gap-1">
-                              <Coins size={12} className={fin.myTotalEarnings >= 0 ? "text-[#b4975a]" : "text-red-400"} /> 
-                              {fin.myTotalEarnings >= 0 ? "My Personal Earnings" : "Net Out-of-Pocket (Deficit)"}
-                            </span>
-                            <h4 style={{ fontFamily: "'Cormorant Garamond', serif" }} className={`text-xl font-bold ${fin.myTotalEarnings >= 0 ? "text-[#b4975a]" : "text-red-400"}`}>
-                              ₹ {formatCurrency(fin.myTotalEarnings)}
-                            </h4>
-                            <p className="text-zinc-500 text-[9px] font-medium leading-relaxed">
-                              {fin.myTotalEarnings >= 0 
-                                ? "Includes Net Profit + all allocated crew fees where you checked \"I did it\"."
-                                : fin.myPersonalFees > 0
-                                  ? `Labor fee earned: +₹${formatCurrency(fin.myPersonalFees)}, but studio loss is -₹${formatCurrency(Math.abs(fin.netProfit))}.`
-                                  : `Studio loss is -₹${formatCurrency(Math.abs(fin.netProfit))}.`}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2 pt-2">
-                          <button
-                            onClick={() => handleSaveBudget(selectedBudget)}
-                            className="w-full py-3.5 bg-green-600 hover:bg-green-500 text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all cursor-pointer text-center flex items-center justify-center gap-2"
-                          >
-                            <Save size={13} /> Save Planner Changes
-                          </button>
-                          <button
-                            onClick={() => {
-                              setSelectedBudget(null);
-                            }}
-                            className="w-full py-3.5 bg-zinc-900 hover:bg-zinc-850 text-zinc-400 hover:text-white text-xs font-bold uppercase tracking-widest rounded-xl border border-zinc-800 transition-all cursor-pointer text-center"
-                          >
-                            Return to Dashboard
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-            )}
-          </div>
+          <AdminDreamwedOffice
+            officeBudgets={officeBudgets}
+            officeSettings={officeSettings}
+            selectedBudget={selectedBudget}
+            setSelectedBudget={setSelectedBudget}
+            saveOfficeBudgetAPI={saveOfficeBudgetAPI}
+            deleteOfficeBudgetAPI={deleteOfficeBudgetAPI}
+            saveOfficeSettingsAPI={saveOfficeSettingsAPI}
+            handleOpenProposalFromBudget={handleOpenProposalFromBudget}
+            handleDuplicateBudget={handleDuplicateBudget}
+            handleExportBudgets={handleExportBudgets}
+            handleImportBudgets={handleImportBudgets}
+            onSwitchTab={setActiveTab}
+          />
         )}
 
         {activeTab === "invoice-studio" && (
@@ -5700,31 +4767,52 @@ const Admin = () => {
             ) : (
               /* A4 Digital Invoice Editor Workspace */
               <div className="space-y-6">
-                <div className="flex items-center justify-between bg-zinc-950 border border-zinc-800 p-4 rounded-2xl no-print">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-zinc-950 border border-zinc-800 p-4 rounded-2xl no-print">
+                  <div className="flex items-center gap-3 min-w-0">
                     <button
                       onClick={() => setSelectedInvoice(null)}
-                      className="bg-zinc-900 hover:bg-zinc-850 text-white p-2 rounded-xl border border-zinc-800 transition-all cursor-pointer"
+                      className="bg-zinc-900 hover:bg-zinc-850 text-white p-2 rounded-xl border border-zinc-800 transition-all cursor-pointer shrink-0"
                     >
                       <ArrowLeft size={14} />
                     </button>
-                    <div>
-                      <h3 className="font-bold text-white text-sm">Editing A4 Invoice: {selectedInvoice.clientName}</h3>
-                      <p className="text-zinc-500 text-[10px] mt-0.5">Invoice No: {selectedInvoice.invoiceNo} &bull; Date: {selectedInvoice.savedAt ? selectedInvoice.savedAt.split('T')[0] : "TBD"}</p>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-white text-sm truncate">Editing A4 Invoice: {selectedInvoice.clientName}</h3>
+                      <p className="text-zinc-500 text-[10px] mt-0.5 truncate">Invoice No: {selectedInvoice.invoiceNo} &bull; Date: {selectedInvoice.savedAt ? selectedInvoice.savedAt.split('T')[0] : "TBD"}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        const el = document.querySelector(".print-invoice-sheet");
+                        if (!el) return;
+                        try {
+                          const safeName = (selectedInvoice.clientName || "Client").replace(/[^a-zA-Z0-9_-]+/g, "_");
+                          await exportElementsToA4Pdf({
+                            elements: [el],
+                            filename: `Dreamwed_Invoice_${safeName}.pdf`,
+                            backgroundColor: "#ffffff",
+                            fixedPageHeight: false
+                          });
+                        } catch (err) {
+                          console.error("Invoice PDF export error:", err);
+                          window.print();
+                        }
+                      }}
+                      className="bg-[#d4af37] hover:bg-[#c5a028] text-zinc-950 font-bold py-2 px-3.5 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download size={13} /> Download PDF
+                    </button>
                     <button
                       onClick={() => handlePrintInvoice(selectedInvoice)}
-                      className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2 px-4 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer"
+                      className="bg-zinc-900 hover:bg-zinc-850 text-white font-bold py-2 px-3.5 rounded-xl text-xs border border-zinc-800 transition-all flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Printer size={13} /> Print / Export PDF
+                      <Printer size={13} /> Print
                     </button>
                     <button
                       onClick={() => handleSaveInvoice(selectedInvoice)}
-                      className="bg-[#b4975a] hover:bg-[#c5ab73] text-zinc-950 font-bold py-2 px-4 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-[#b4975a]/10"
+                      className="bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-3.5 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Save size={13} /> Save Changes
+                      <Save size={13} /> Save
                     </button>
                   </div>
                 </div>
@@ -6922,6 +6010,28 @@ const Admin = () => {
                 style={{ background: "#10b981", color: "#fff" }}
               >
                 <Share2 size={14} /> Share Details
+              </button>
+              <button
+                onClick={async () => {
+                  const el = document.querySelector(".invoice-container");
+                  if (!el) return;
+                  try {
+                    const safeName = (activeInvoiceBooking?.customer_name || "Client").replace(/[^a-zA-Z0-9_-]+/g, "_");
+                    await exportElementsToA4Pdf({
+                      elements: [el],
+                      filename: `Dreamwed_Invoice_${safeName}.pdf`,
+                      backgroundColor: "#ffffff",
+                      fixedPageHeight: false
+                    });
+                  } catch (err) {
+                    console.error("Receipt PDF export error:", err);
+                    window.print();
+                  }
+                }}
+                className="action-btn"
+                style={{ background: "#d4af37", color: "#000" }}
+              >
+                <Download size={14} /> Download PDF
               </button>
               <button 
                 onClick={() => {
