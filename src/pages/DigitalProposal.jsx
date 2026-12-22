@@ -506,8 +506,8 @@ export default function DigitalProposal() {
         albumLeafs: existingEvent?.albumLeafs ?? 40,
         albumLeafCharge: existingEvent?.albumLeafCharge ?? 75,
         albumDesigningCharge: existingEvent?.albumDesigningCharge ?? 100,
-        videoEditingCharge: existingEvent?.videoEditingCharge ?? 8000,
-        pendriveCharge: existingEvent?.pendriveCharge ?? 500,
+        videoEditingCharge: existingEvent?.videoEditingCharge ?? 4000,
+        pendriveCharge: existingEvent?.pendriveCharge ?? 1000,
         includeHdHighlight: existingEvent ? (existingEvent.includeHdHighlight !== false) : true,
         includeReel: existingEvent ? (existingEvent.includeReel !== false) : true,
         includeFullHd: existingEvent ? (existingEvent.includeFullHd !== false) : true,
@@ -521,8 +521,8 @@ export default function DigitalProposal() {
             })),
         photographers: existingEvent?.photographers || [],
         videographers: existingEvent?.videographers || [],
-        frames: existingEvent?.frames || [{ id: "_prop_f1", size: "12*18", qty: 2, charge: 350 }],
-        customExpenses: existingEvent?.customExpenses || [],
+        frames: existingEvent?.frames || [{ id: "_prop_f1", size: "12x18", qty: 2, charge: 290 }],
+        customExpenses: existingEvent?.customExpenses || [{ id: "_prop_r1", name: "1 Reel", charge: 500 }],
         createdAt: existingEvent?.createdAt || new Date().toISOString()
       };
 
