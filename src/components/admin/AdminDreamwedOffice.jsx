@@ -36,7 +36,10 @@ import {
   calculateBudgetFinancials,
   ensureCrewHaveEventIds,
   formatBudgetSummaryText,
-  formatCustomerPackageText
+  formatCustomerPackageText,
+  DEFAULT_STUDIO_RATES,
+  getCrewRatePresets,
+  getDefaultCrewRate
 } from "../../utils/budgetHelpers";
 import { exportElementsToA4Pdf } from "../../utils/pdfExporter";
 
@@ -53,23 +56,26 @@ const createInitialWizardState = (settings, mode = "track") => ({
   foodExpense: 0,
   eventsList: [],
   includeStd: false,
-  stdPhotoCharge: 0,
+  stdPhotoCharge: settings?.stdPhotoCharge ?? DEFAULT_STUDIO_RATES.stdPhotoCharge,
   stdPhotoIsMe: false,
-  stdVideoCharge: 0,
+  stdVideoCharge: settings?.stdVideoCharge ?? DEFAULT_STUDIO_RATES.stdVideoCharge,
   stdVideoIsMe: false,
-  stdPerPhotoCharge: 0,
+  stdPerPhotoCharge: settings?.stdPerPhotoCharge ?? DEFAULT_STUDIO_RATES.stdPerPhotoCharge,
   stdPhotoQty: 0,
   stdEditingCharge: 0,
   photographers: [],
   videographers: [],
   droneCharge: 0,
   albumQty: 1,
-  albumCoverCharge: settings?.albumCoverCharge ?? 2000,
+  albumCoverCharge: settings?.albumCoverCharge ?? DEFAULT_STUDIO_RATES.albumCoverCharge,
   albumLeafs: 30,
-  albumLeafCharge: settings?.albumLeafCharge ?? 75,
-  albumDesigningCharge: settings?.albumDesigningCharge ?? 300,
-  videoEditingCharge: settings?.videoEditingCharge ?? 8000,
-  pendriveCharge: settings?.pendriveCharge ?? 500
+  albumLeafCharge: settings?.albumLeafCharge ?? DEFAULT_STUDIO_RATES.albumLeafCharge,
+  albumDesigningCharge: settings?.albumDesigningCharge ?? DEFAULT_STUDIO_RATES.albumDesigningCharge,
+  frameQty: 2,
+  frameCharge: settings?.frame12x18Charge ?? DEFAULT_STUDIO_RATES.frame12x18Charge,
+  reelCharge: settings?.reelCharge ?? DEFAULT_STUDIO_RATES.reelCharge,
+  videoEditingCharge: settings?.videoEditingCharge ?? DEFAULT_STUDIO_RATES.videoEditingCharge,
+  pendriveCharge: settings?.pendriveCharge ?? DEFAULT_STUDIO_RATES.pendriveCharge
 });
 
 export default function AdminDreamwedOffice({
@@ -193,10 +199,11 @@ export default function AdminDreamwedOffice({
       eventId === "general"
         ? `${roleLabel} #${countForEvt + 1}`
         : `${roleLabel} #${countForEvt + 1} (${eventName})`;
-    const defaultRate =
-      listType === "photographers"
-        ? Number(officeSettings?.photoCharge) || 15000
-        : Number(officeSettings?.videoCharge) || 20000;
+    const defaultRate = getDefaultCrewRate(
+      eventName,
+      listType === "photographers" ? "photo" : "video",
+      officeSettings
+    );
 
     list.push({
       id: generateId(),
@@ -241,7 +248,12 @@ export default function AdminDreamwedOffice({
   const addSimpleItem = (listType) => {
     const updated = [...(selectedBudget[listType] || [])];
     if (listType === "frames") {
-      updated.push({ id: generateId(), size: "12x18", qty: 1, charge: 1200 });
+      updated.push({
+        id: generateId(),
+        size: "12x18",
+        qty: 2,
+        charge: Number(officeSettings?.frame12x18Charge ?? DEFAULT_STUDIO_RATES.frame12x18Charge)
+      });
     } else if (listType === "customExpenses") {
       updated.push({ id: generateId(), name: "Add-on Expense", charge: 1000 });
     }
@@ -282,7 +294,7 @@ export default function AdminDreamwedOffice({
             ev.id === "general"
               ? "Photographer #1"
               : `Photographer #1 (${ev.name.trim()})`,
-          charge: Number(officeSettings?.photoCharge) || 15000,
+          charge: getDefaultCrewRate(ev.name, "photo", officeSettings),
           isMe: false
         });
       }
@@ -294,7 +306,7 @@ export default function AdminDreamwedOffice({
             ev.id === "general"
               ? "Videographer #1"
               : `Videographer #1 (${ev.name.trim()})`,
-          charge: Number(officeSettings?.videoCharge) || 20000,
+          charge: getDefaultCrewRate(ev.name, "video", officeSettings),
           isMe: false
         });
       }
@@ -331,8 +343,10 @@ export default function AdminDreamwedOffice({
         (Number(w.albumLeafs) || 0) *
           ((Number(w.albumLeafCharge) || 0) + (Number(w.albumDesigningCharge) || 0)));
 
+    const frames = (Number(w.frameQty) || 0) * (Number(w.frameCharge) || 0);
+    const reel = Number(w.reelCharge) || 0;
     const media = (Number(w.videoEditingCharge) || 0) + (Number(w.pendriveCharge) || 0);
-    const totalExpense = logistics + crew + std + albums + media;
+    const totalExpense = logistics + crew + std + albums + frames + reel + media;
     const suggestedPrice = Math.round(totalExpense / (1 - 0.35));
     return { totalExpense, suggestedPrice };
   };
@@ -425,8 +439,21 @@ export default function AdminDreamwedOffice({
         albumLeafs: parseInt(wizard.albumLeafs, 10) || 0,
         albumLeafCharge: Number(wizard.albumLeafCharge) || 0,
         albumDesigningCharge: Number(wizard.albumDesigningCharge) || 0,
-        frames: [],
-        customExpenses: [],
+        frames:
+          (parseInt(wizard.frameQty, 10) || 0) > 0
+            ? [
+                {
+                  id: generateId(),
+                  size: "12x18",
+                  qty: parseInt(wizard.frameQty, 10) || 2,
+                  charge: Number(wizard.frameCharge) || 0
+                }
+              ]
+            : [],
+        customExpenses:
+          (Number(wizard.reelCharge) || 0) > 0
+            ? [{ id: generateId(), name: "1 Reel", charge: Number(wizard.reelCharge) }]
+            : [],
         eventsList: cleanedEvents,
         videoEditingCharge: Number(wizard.videoEditingCharge) || 0,
         pendriveCharge: Number(wizard.pendriveCharge) || 0,
@@ -1189,77 +1216,111 @@ export default function AdminDreamwedOffice({
                               {evtPhotos.map((p, idx) => (
                                 <div
                                   key={p.id}
-                                  className="flex flex-col sm:flex-row gap-2 sm:items-center bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
+                                  className="space-y-2 bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
                                 >
-                                  <input
-                                    type="text"
-                                    value={p.name}
-                                    onChange={(e) =>
-                                      updateListItemById("photographers", p.id, "name", e.target.value)
-                                    }
-                                    placeholder="Photographer Name"
-                                    className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                  />
-                                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                                    <div className="relative flex-1 sm:w-28">
-                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
-                                        ₹
-                                      </span>
-                                      <input
-                                        type="number"
-                                        value={p.charge}
-                                        onChange={(e) =>
-                                          updateListItemById(
-                                            "photographers",
-                                            p.id,
-                                            "charge",
-                                            parseFloat(e.target.value) || 0
-                                          )
+                                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                    <input
+                                      type="text"
+                                      value={p.name}
+                                      onChange={(e) =>
+                                        updateListItemById("photographers", p.id, "name", e.target.value)
+                                      }
+                                      placeholder="Photographer Name"
+                                      className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                    />
+                                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                                      <div className="relative flex-1 sm:w-28">
+                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
+                                          ₹
+                                        </span>
+                                        <input
+                                          id={`editor-photo-rate-${p.id}`}
+                                          type="number"
+                                          value={p.charge}
+                                          onChange={(e) =>
+                                            updateListItemById(
+                                              "photographers",
+                                              p.id,
+                                              "charge",
+                                              parseFloat(e.target.value) || 0
+                                            )
+                                          }
+                                          className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
+                                        />
+                                      </div>
+                                      <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
+                                        <input
+                                          type="checkbox"
+                                          checked={!!p.isMe}
+                                          onChange={(e) =>
+                                            updateListItemById("photographers", p.id, "isMe", e.target.checked)
+                                          }
+                                          className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
+                                        />
+                                        <span className="text-[10px] text-amber-300 font-bold uppercase">
+                                          Me
+                                        </span>
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          moveCrewWithinEvent("photographers", p.id, ev.id, -1)
                                         }
-                                        className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                      />
+                                        disabled={idx === 0}
+                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                        title="Move Up"
+                                      >
+                                        <ArrowUp size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          moveCrewWithinEvent("photographers", p.id, ev.id, 1)
+                                        }
+                                        disabled={idx === evtPhotos.length - 1}
+                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                        title="Move Down"
+                                      >
+                                        <ArrowDown size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => removeListItemById("photographers", p.id)}
+                                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
                                     </div>
-                                    <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
-                                      <input
-                                        type="checkbox"
-                                        checked={!!p.isMe}
-                                        onChange={(e) =>
-                                          updateListItemById("photographers", p.id, "isMe", e.target.checked)
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {getCrewRatePresets(ev.name).map((opt) => (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() =>
+                                          updateListItemById("photographers", p.id, "charge", opt.value)
                                         }
-                                        className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
-                                      />
-                                      <span className="text-[10px] text-amber-300 font-bold uppercase">
-                                        Me
-                                      </span>
-                                    </label>
+                                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                                          Number(p.charge) === opt.value
+                                            ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
+                                            : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
+                                        }`}
+                                      >
+                                        {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
+                                      </button>
+                                    ))}
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        moveCrewWithinEvent("photographers", p.id, ev.id, -1)
-                                      }
-                                      disabled={idx === 0}
-                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                      title="Move Up"
+                                      onClick={() => {
+                                        const el = document.getElementById(`editor-photo-rate-${p.id}`);
+                                        if (el) {
+                                          el.focus();
+                                          el.select();
+                                        }
+                                      }}
+                                      className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
                                     >
-                                      <ArrowUp size={12} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        moveCrewWithinEvent("photographers", p.id, ev.id, 1)
-                                      }
-                                      disabled={idx === evtPhotos.length - 1}
-                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                      title="Move Down"
-                                    >
-                                      <ArrowDown size={12} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => removeListItemById("photographers", p.id)}
-                                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
-                                    >
-                                      <Trash2 size={13} />
+                                      Type Custom
                                     </button>
                                   </div>
                                 </div>
@@ -1286,77 +1347,111 @@ export default function AdminDreamwedOffice({
                               {evtVideos.map((v, idx) => (
                                 <div
                                   key={v.id}
-                                  className="flex flex-col sm:flex-row gap-2 sm:items-center bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
+                                  className="space-y-2 bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
                                 >
-                                  <input
-                                    type="text"
-                                    value={v.name}
-                                    onChange={(e) =>
-                                      updateListItemById("videographers", v.id, "name", e.target.value)
-                                    }
-                                    placeholder="Videographer Name"
-                                    className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
-                                  />
-                                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                                    <div className="relative flex-1 sm:w-28">
-                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
-                                        ₹
-                                      </span>
-                                      <input
-                                        type="number"
-                                        value={v.charge}
-                                        onChange={(e) =>
-                                          updateListItemById(
-                                            "videographers",
-                                            v.id,
-                                            "charge",
-                                            parseFloat(e.target.value) || 0
-                                          )
+                                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                    <input
+                                      type="text"
+                                      value={v.name}
+                                      onChange={(e) =>
+                                        updateListItemById("videographers", v.id, "name", e.target.value)
+                                      }
+                                      placeholder="Videographer Name"
+                                      className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                    />
+                                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                                      <div className="relative flex-1 sm:w-28">
+                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
+                                          ₹
+                                        </span>
+                                        <input
+                                          id={`editor-video-rate-${v.id}`}
+                                          type="number"
+                                          value={v.charge}
+                                          onChange={(e) =>
+                                            updateListItemById(
+                                              "videographers",
+                                              v.id,
+                                              "charge",
+                                              parseFloat(e.target.value) || 0
+                                            )
+                                          }
+                                          className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
+                                        />
+                                      </div>
+                                      <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
+                                        <input
+                                          type="checkbox"
+                                          checked={!!v.isMe}
+                                          onChange={(e) =>
+                                            updateListItemById("videographers", v.id, "isMe", e.target.checked)
+                                          }
+                                          className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
+                                        />
+                                        <span className="text-[10px] text-amber-300 font-bold uppercase">
+                                          Me
+                                        </span>
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          moveCrewWithinEvent("videographers", v.id, ev.id, -1)
                                         }
-                                        className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                      />
+                                        disabled={idx === 0}
+                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                        title="Move Up"
+                                      >
+                                        <ArrowUp size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          moveCrewWithinEvent("videographers", v.id, ev.id, 1)
+                                        }
+                                        disabled={idx === evtVideos.length - 1}
+                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                        title="Move Down"
+                                      >
+                                        <ArrowDown size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => removeListItemById("videographers", v.id)}
+                                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
                                     </div>
-                                    <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
-                                      <input
-                                        type="checkbox"
-                                        checked={!!v.isMe}
-                                        onChange={(e) =>
-                                          updateListItemById("videographers", v.id, "isMe", e.target.checked)
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {getCrewRatePresets(ev.name).map((opt) => (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() =>
+                                          updateListItemById("videographers", v.id, "charge", opt.value)
                                         }
-                                        className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
-                                      />
-                                      <span className="text-[10px] text-amber-300 font-bold uppercase">
-                                        Me
-                                      </span>
-                                    </label>
+                                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                                          Number(v.charge) === opt.value
+                                            ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
+                                            : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
+                                        }`}
+                                      >
+                                        {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
+                                      </button>
+                                    ))}
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        moveCrewWithinEvent("videographers", v.id, ev.id, -1)
-                                      }
-                                      disabled={idx === 0}
-                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                      title="Move Up"
+                                      onClick={() => {
+                                        const el = document.getElementById(`editor-video-rate-${v.id}`);
+                                        if (el) {
+                                          el.focus();
+                                          el.select();
+                                        }
+                                      }}
+                                      className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
                                     >
-                                      <ArrowUp size={12} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        moveCrewWithinEvent("videographers", v.id, ev.id, 1)
-                                      }
-                                      disabled={idx === evtVideos.length - 1}
-                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                      title="Move Down"
-                                    >
-                                      <ArrowDown size={12} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => removeListItemById("videographers", v.id)}
-                                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
-                                    >
-                                      <Trash2 size={13} />
+                                      Type Custom
                                     </button>
                                   </div>
                                 </div>
@@ -1674,13 +1769,30 @@ export default function AdminDreamwedOffice({
                           <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                             <Sliders size={13} className="text-[#b4975a]" /> Other Custom Expenses
                           </h4>
-                          <button
-                            type="button"
-                            onClick={() => addSimpleItem("customExpenses")}
-                            className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white font-bold py-1.5 px-3 rounded-lg text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus size={11} /> Add Expense
-                          </button>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = [...(selectedBudget.customExpenses || [])];
+                                updated.push({
+                                  id: generateId(),
+                                  name: "1 Reel",
+                                  charge: Number(officeSettings?.reelCharge ?? DEFAULT_STUDIO_RATES.reelCharge)
+                                });
+                                setSelectedBudget({ ...selectedBudget, customExpenses: updated });
+                              }}
+                              className="bg-[#b4975a]/15 hover:bg-[#b4975a]/25 border border-[#b4975a]/40 text-[#d4af37] font-bold py-1.5 px-3 rounded-lg text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus size={11} /> 1 Reel (₹{officeSettings?.reelCharge ?? 500})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => addSimpleItem("customExpenses")}
+                              className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white font-bold py-1.5 px-3 rounded-lg text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus size={11} /> Add Expense
+                            </button>
+                          </div>
                         </div>
 
                         <div className="space-y-2.5">
@@ -2313,7 +2425,7 @@ export default function AdminDreamwedOffice({
                                       id: generateId(),
                                       eventId: ev.id,
                                       name: `Photographer #${evtPhotos.length + 1} (${ev.name})`,
-                                      charge: Number(officeSettings?.photoCharge) || 15000,
+                                      charge: getDefaultCrewRate(ev.name, "photo", officeSettings),
                                       isMe: false
                                     }
                                   ]
@@ -2325,48 +2437,87 @@ export default function AdminDreamwedOffice({
                             </button>
                           </div>
                           {evtPhotos.map((p) => (
-                            <div key={p.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                              <input
-                                type="text"
-                                value={p.name}
-                                onChange={(e) =>
-                                  setWizard((prev) => ({
-                                    ...prev,
-                                    photographers: prev.photographers.map((x) =>
-                                      x.id === p.id ? { ...x, name: e.target.value } : x
-                                    )
-                                  }))
-                                }
-                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
-                              />
-                              <input
-                                type="number"
-                                value={p.charge}
-                                onChange={(e) =>
-                                  setWizard((prev) => ({
-                                    ...prev,
-                                    photographers: prev.photographers.map((x) =>
-                                      x.id === p.id ? { ...x, charge: e.target.value } : x
-                                    )
-                                  }))
-                                }
-                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
-                              />
-                              <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
+                            <div key={p.id} className="space-y-1.5 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
+                              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                                 <input
-                                  type="checkbox"
-                                  checked={p.isMe}
+                                  type="text"
+                                  value={p.name}
                                   onChange={(e) =>
                                     setWizard((prev) => ({
                                       ...prev,
                                       photographers: prev.photographers.map((x) =>
-                                        x.id === p.id ? { ...x, isMe: e.target.checked } : x
+                                        x.id === p.id ? { ...x, name: e.target.value } : x
                                       )
                                     }))
                                   }
+                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
                                 />
-                                Me
-                              </label>
+                                <input
+                                  id={`wizard-photo-rate-${p.id}`}
+                                  type="number"
+                                  value={p.charge}
+                                  onChange={(e) =>
+                                    setWizard((prev) => ({
+                                      ...prev,
+                                      photographers: prev.photographers.map((x) =>
+                                        x.id === p.id ? { ...x, charge: e.target.value } : x
+                                      )
+                                    }))
+                                  }
+                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
+                                />
+                                <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
+                                  <input
+                                    type="checkbox"
+                                    checked={p.isMe}
+                                    onChange={(e) =>
+                                      setWizard((prev) => ({
+                                        ...prev,
+                                        photographers: prev.photographers.map((x) =>
+                                          x.id === p.id ? { ...x, isMe: e.target.checked } : x
+                                        )
+                                      }))
+                                    }
+                                  />
+                                  Me
+                                </label>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {getCrewRatePresets(ev.name).map((opt) => (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() =>
+                                      setWizard((prev) => ({
+                                        ...prev,
+                                        photographers: prev.photographers.map((x) =>
+                                          x.id === p.id ? { ...x, charge: opt.value } : x
+                                        )
+                                      }))
+                                    }
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                                      Number(p.charge) === opt.value
+                                        ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
+                                        : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
+                                    }`}
+                                  >
+                                    {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const el = document.getElementById(`wizard-photo-rate-${p.id}`);
+                                    if (el) {
+                                      el.focus();
+                                      el.select();
+                                    }
+                                  }}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
+                                >
+                                  Type Custom
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -2385,7 +2536,7 @@ export default function AdminDreamwedOffice({
                                       id: generateId(),
                                       eventId: ev.id,
                                       name: `Videographer #${evtVideos.length + 1} (${ev.name})`,
-                                      charge: Number(officeSettings?.videoCharge) || 20000,
+                                      charge: getDefaultCrewRate(ev.name, "video", officeSettings),
                                       isMe: false
                                     }
                                   ]
@@ -2397,48 +2548,87 @@ export default function AdminDreamwedOffice({
                             </button>
                           </div>
                           {evtVideos.map((v) => (
-                            <div key={v.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                              <input
-                                type="text"
-                                value={v.name}
-                                onChange={(e) =>
-                                  setWizard((prev) => ({
-                                    ...prev,
-                                    videographers: prev.videographers.map((x) =>
-                                      x.id === v.id ? { ...x, name: e.target.value } : x
-                                    )
-                                  }))
-                                }
-                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
-                              />
-                              <input
-                                type="number"
-                                value={v.charge}
-                                onChange={(e) =>
-                                  setWizard((prev) => ({
-                                    ...prev,
-                                    videographers: prev.videographers.map((x) =>
-                                      x.id === v.id ? { ...x, charge: e.target.value } : x
-                                    )
-                                  }))
-                                }
-                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
-                              />
-                              <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
+                            <div key={v.id} className="space-y-1.5 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
+                              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                                 <input
-                                  type="checkbox"
-                                  checked={v.isMe}
+                                  type="text"
+                                  value={v.name}
                                   onChange={(e) =>
                                     setWizard((prev) => ({
                                       ...prev,
                                       videographers: prev.videographers.map((x) =>
-                                        x.id === v.id ? { ...x, isMe: e.target.checked } : x
+                                        x.id === v.id ? { ...x, name: e.target.value } : x
                                       )
                                     }))
                                   }
+                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
                                 />
-                                Me
-                              </label>
+                                <input
+                                  id={`wizard-video-rate-${v.id}`}
+                                  type="number"
+                                  value={v.charge}
+                                  onChange={(e) =>
+                                    setWizard((prev) => ({
+                                      ...prev,
+                                      videographers: prev.videographers.map((x) =>
+                                        x.id === v.id ? { ...x, charge: e.target.value } : x
+                                      )
+                                    }))
+                                  }
+                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
+                                />
+                                <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
+                                  <input
+                                    type="checkbox"
+                                    checked={v.isMe}
+                                    onChange={(e) =>
+                                      setWizard((prev) => ({
+                                        ...prev,
+                                        videographers: prev.videographers.map((x) =>
+                                          x.id === v.id ? { ...x, isMe: e.target.checked } : x
+                                        )
+                                      }))
+                                    }
+                                  />
+                                  Me
+                                </label>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {getCrewRatePresets(ev.name).map((opt) => (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() =>
+                                      setWizard((prev) => ({
+                                        ...prev,
+                                        videographers: prev.videographers.map((x) =>
+                                          x.id === v.id ? { ...x, charge: opt.value } : x
+                                        )
+                                      }))
+                                    }
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                                      Number(v.charge) === opt.value
+                                        ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
+                                        : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
+                                    }`}
+                                  >
+                                    {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const el = document.getElementById(`wizard-video-rate-${v.id}`);
+                                    if (el) {
+                                      el.focus();
+                                      el.select();
+                                    }
+                                  }}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
+                                >
+                                  Type Custom
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -2562,6 +2752,41 @@ export default function AdminDreamwedOffice({
                             className="bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2 text-white text-xs w-full"
                           />
                         </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-zinc-300 font-bold">
+                            12x18 Frames (Qty &amp; Rate ₹)
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="number"
+                              min="0"
+                              value={wizard.frameQty}
+                              onChange={(e) => setWizard({ ...wizard, frameQty: e.target.value })}
+                              placeholder="Qty"
+                              className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs w-full"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              value={wizard.frameCharge}
+                              onChange={(e) => setWizard({ ...wizard, frameCharge: e.target.value })}
+                              placeholder="Rate ₹"
+                              className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs w-full"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-zinc-300 font-bold">
+                            1 Reel Charge (₹)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={wizard.reelCharge}
+                            onChange={(e) => setWizard({ ...wizard, reelCharge: e.target.value })}
+                            className="bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2 text-white text-xs w-full"
+                          />
+                        </div>
                       </div>
 
                       <div className="bg-[#b4975a]/10 border border-[#b4975a]/30 rounded-2xl p-4 text-xs text-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2655,11 +2880,16 @@ export default function AdminDreamwedOffice({
               {[
                 { key: "photoCharge", label: "Photographer Default (₹)" },
                 { key: "videoCharge", label: "Videographer Default (₹)" },
+                { key: "stdPhotoCharge", label: "Save the Date Photo (₹)" },
+                { key: "stdVideoCharge", label: "Save the Date Video (₹)" },
+                { key: "stdPerPhotoCharge", label: "STD Design / Photo (₹)" },
+                { key: "videoEditingCharge", label: "Video Editing (₹)" },
+                { key: "pendriveCharge", label: "Pendrive Cost (₹)" },
+                { key: "frame12x18Charge", label: "12x18 Frame Rate (₹)" },
+                { key: "reelCharge", label: "1 Reel Charge (₹)" },
                 { key: "albumCoverCharge", label: "Album Cover Rate (₹)" },
                 { key: "albumLeafCharge", label: "Per Leaf Print Cost (₹)" },
-                { key: "albumDesigningCharge", label: "Design Per Leaf (₹)" },
-                { key: "videoEditingCharge", label: "Video Editing (₹)" },
-                { key: "pendriveCharge", label: "Pendrive Cost (₹)" }
+                { key: "albumDesigningCharge", label: "Design Per Leaf (₹)" }
               ].map((f) => (
                 <div key={f.key} className="space-y-1">
                   <label className="text-[10px] text-zinc-400 font-bold uppercase">{f.label}</label>

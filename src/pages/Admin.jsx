@@ -15,7 +15,11 @@ import AdminDreamwedOffice from "../components/admin/AdminDreamwedOffice";
 import defaultOfficeBudgets from "../data/defaultOfficeBudgets.json";
 import { getApiBase } from "../utils/safeStorage";
 import { exportElementsToA4Pdf } from "../utils/pdfExporter";
-import { mergeOfficeBudgets } from "../utils/budgetHelpers";
+import {
+  mergeOfficeBudgets,
+  DEFAULT_STUDIO_RATES,
+  normalizeStudioSettings
+} from "../utils/budgetHelpers";
 import {
   verifyAdminCredentials,
   hasValidAdminSession,
@@ -209,19 +213,14 @@ const Admin = () => {
   const [officeSettings, setOfficeSettings] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("vows_and_values_default_rates") || "null");
-      if (saved && typeof saved === "object") return saved;
+      const normalized = normalizeStudioSettings(saved);
+      if (!saved || saved.ratesVersion !== normalized.ratesVersion) {
+        localStorage.setItem("vows_and_values_default_rates", JSON.stringify(normalized));
+      }
+      return normalized;
     } catch {
-      // ignore
+      return { ...DEFAULT_STUDIO_RATES };
     }
-    return {
-      photoCharge: 15000,
-      videoCharge: 20000,
-      albumCoverCharge: 2000,
-      albumLeafCharge: 75,
-      albumDesigningCharge: 300,
-      videoEditingCharge: 8000,
-      pendriveCharge: 500
-    };
   });
   
   // Budget Tracker workspace states
@@ -310,8 +309,16 @@ const Admin = () => {
       if (settingsRes.ok) {
         const setData = await settingsRes.json();
         if (setData && typeof setData === "object") {
-          setOfficeSettings(setData);
-          localStorage.setItem("vows_and_values_default_rates", JSON.stringify(setData));
+          const normalized = normalizeStudioSettings(setData);
+          setOfficeSettings(normalized);
+          localStorage.setItem("vows_and_values_default_rates", JSON.stringify(normalized));
+          if (setData.ratesVersion !== normalized.ratesVersion) {
+            fetch(`${API_BASE}/api/office/settings`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(normalized)
+            }).catch(() => null);
+          }
         }
       }
     } catch (e) {

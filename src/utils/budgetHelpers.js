@@ -3,6 +3,74 @@
  * for Dreamwed Office (Budget Tracker & Package Planner).
  */
 
+export const STUDIO_RATES_VERSION = 2;
+
+export const DEFAULT_STUDIO_RATES = {
+  ratesVersion: STUDIO_RATES_VERSION,
+  photoCharge: 12000,
+  videoCharge: 12000,
+  stdPhotoCharge: 6000,
+  stdVideoCharge: 6000,
+  stdPerPhotoCharge: 100,
+  albumCoverCharge: 2000,
+  albumLeafCharge: 75,
+  albumDesigningCharge: 300,
+  videoEditingCharge: 4000,
+  pendriveCharge: 1000,
+  frame12x18Charge: 290,
+  reelCharge: 500
+};
+
+/**
+ * Ensures studio settings carry the latest default rates version (v2).
+ * Migrates legacy unversioned defaults (8000 editing / 500 pendrive) once cleanly.
+ */
+export function normalizeStudioSettings(raw) {
+  if (!raw || typeof raw !== "object" || raw.ratesVersion !== STUDIO_RATES_VERSION) {
+    return { ...DEFAULT_STUDIO_RATES };
+  }
+  return { ...DEFAULT_STUDIO_RATES, ...raw };
+}
+
+/**
+ * Returns quick-pick rate options for Photographer/Videographer rows
+ * based on the event name (Wedding / Reception / General).
+ */
+export function getCrewRatePresets(eventName = "") {
+  const lower = String(eventName || "").toLowerCase();
+  if (lower.includes("reception")) {
+    return [
+      { label: "Option 1", value: 5000 },
+      { label: "Option 2", value: 8000 },
+      { label: "Option 3", value: 1000 }
+    ];
+  }
+  if (lower.includes("wedding") && !lower.includes("pre-wedding") && !lower.includes("prewedding")) {
+    return [
+      { label: "Option 1", value: 12000 },
+      { label: "Option 2", value: 10000 }
+    ];
+  }
+  return [
+    { label: "Wedding 1", value: 12000 },
+    { label: "Wedding 2", value: 10000 },
+    { label: "Reception 1", value: 5000 },
+    { label: "Reception 2", value: 8000 },
+    { label: "Reception 3", value: 1000 }
+  ];
+}
+
+export function getDefaultCrewRate(eventName = "", role = "photo", settings = DEFAULT_STUDIO_RATES) {
+  const lower = String(eventName || "").toLowerCase();
+  if (lower.includes("reception")) return 5000;
+  if (lower.includes("wedding") && !lower.includes("pre-wedding") && !lower.includes("prewedding")) {
+    return 12000;
+  }
+  return role === "video"
+    ? Number(settings?.videoCharge ?? DEFAULT_STUDIO_RATES.videoCharge)
+    : Number(settings?.photoCharge ?? DEFAULT_STUDIO_RATES.photoCharge);
+}
+
 export function generateId() {
   return "_" + Math.random().toString(36).substring(2, 11);
 }

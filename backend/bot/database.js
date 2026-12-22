@@ -232,13 +232,19 @@ async function initDB() {
   data.office_invoices = data.office_invoices || [];
   data.galleries = data.galleries || [];
   data.office_settings = data.office_settings || {
-    photoCharge: 15000,
-    videoCharge: 20000,
+    ratesVersion: 2,
+    photoCharge: 12000,
+    videoCharge: 12000,
+    stdPhotoCharge: 6000,
+    stdVideoCharge: 6000,
+    stdPerPhotoCharge: 100,
     albumCoverCharge: 2000,
     albumLeafCharge: 75,
     albumDesigningCharge: 300,
-    videoEditingCharge: 8000,
-    pendriveCharge: 500
+    videoEditingCharge: 4000,
+    pendriveCharge: 1000,
+    frame12x18Charge: 290,
+    reelCharge: 500
   };
 
   // Async load initial states from Supabase if online
@@ -855,13 +861,19 @@ function deleteOfficeInvoice(id) {
 
 function getOfficeSettings() {
   data.office_settings = data.office_settings || {
-    photoCharge: 15000,
-    videoCharge: 20000,
+    ratesVersion: 2,
+    photoCharge: 12000,
+    videoCharge: 12000,
+    stdPhotoCharge: 6000,
+    stdVideoCharge: 6000,
+    stdPerPhotoCharge: 100,
     albumCoverCharge: 2000,
     albumLeafCharge: 75,
     albumDesigningCharge: 300,
-    videoEditingCharge: 8000,
-    pendriveCharge: 500
+    videoEditingCharge: 4000,
+    pendriveCharge: 1000,
+    frame12x18Charge: 290,
+    reelCharge: 500
   };
   return data.office_settings;
 }
