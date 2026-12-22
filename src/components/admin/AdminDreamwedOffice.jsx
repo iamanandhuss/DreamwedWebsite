@@ -38,13 +38,81 @@ import {
   formatBudgetSummaryText,
   formatCustomerPackageText,
   DEFAULT_STUDIO_RATES,
+  COMMON_EVENT_TYPES,
   getCrewRatePresets,
   getDefaultCrewRate
 } from "../../utils/budgetHelpers";
 import { exportElementsToA4Pdf } from "../../utils/pdfExporter";
 
+function EventNamePicker({ value, onChange, placeholder = "Custom event name", className = "" }) {
+  const trimmed = String(value || "").trim();
+  const isPreset = COMMON_EVENT_TYPES.some(
+    (t) => t.toLowerCase() === trimmed.toLowerCase()
+  );
+  const canonicalPreset = isPreset
+    ? COMMON_EVENT_TYPES.find((t) => t.toLowerCase() === trimmed.toLowerCase())
+    : "";
+  const [customMode, setCustomMode] = React.useState(Boolean(trimmed && !isPreset));
+  const inputRef = React.useRef(null);
+
+  React.useEffect(() => {
+    if (trimmed && !isPreset) {
+      setCustomMode(true);
+    } else if (isPreset) {
+      setCustomMode(false);
+    }
+  }, [trimmed, isPreset]);
+
+  const selectValue = customMode ? "__custom__" : canonicalPreset || "";
+
+  return (
+    <div className={`flex flex-wrap sm:flex-nowrap items-center gap-2 ${className}`}>
+      <select
+        value={selectValue}
+        onChange={(e) => {
+          const val = e.target.value;
+          if (val === "__custom__") {
+            setCustomMode(true);
+            if (isPreset) onChange("");
+            requestAnimationFrame(() => {
+              if (inputRef.current) inputRef.current.focus();
+            });
+          } else {
+            setCustomMode(false);
+            onChange(val);
+          }
+        }}
+        className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1 min-w-[140px] cursor-pointer"
+      >
+        <option value="" className="bg-zinc-900 text-zinc-400">
+          -- Select Event --
+        </option>
+        {COMMON_EVENT_TYPES.map((evt) => (
+          <option key={evt} value={evt} className="bg-zinc-900 text-white">
+            {evt}
+          </option>
+        ))}
+        <option value="__custom__" className="bg-zinc-900 text-amber-300">
+          Custom Event...
+        </option>
+      </select>
+      {customMode && (
+        <input
+          ref={inputRef}
+          type="text"
+          value={value || ""}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1 min-w-[140px]"
+        />
+      )}
+    </div>
+  );
+}
+
 function CrewRatePresetSelect({ eventName, value, inputId, onSelectRate, className = "" }) {
   const presets = getCrewRatePresets(eventName);
+  if (!presets || presets.length === 0) return null;
   const numVal = Number(value);
   const matched = presets.find((opt) => opt.value === numVal);
   const selectValue = matched ? String(matched.value) : "custom";
@@ -1155,12 +1223,11 @@ export default function AdminDreamwedOffice({
                               key={ev.id || index}
                               className="flex flex-col sm:flex-row gap-2 sm:items-center bg-zinc-900/30 p-2.5 rounded-xl border border-zinc-800/80"
                             >
-                              <input
-                                type="text"
+                              <EventNamePicker
                                 value={ev.name}
-                                onChange={(e) => updateEventRow(index, "name", e.target.value)}
-                                placeholder="e.g. Haldi, Wedding Ceremony"
-                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                onChange={(val) => updateEventRow(index, "name", val)}
+                                placeholder="e.g. Engagement, Nikkah"
+                                className="flex-1"
                               />
                               <div className="flex items-center gap-2">
                                 <input
@@ -2241,17 +2308,15 @@ export default function AdminDreamwedOffice({
                       />
                     </div>
                     {wizard.eventsList.map((ev, idx) => (
-                      <div key={ev.id} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="text"
+                      <div key={ev.id} className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                        <EventNamePicker
                           value={ev.name}
-                          onChange={(e) => {
+                          onChange={(val) => {
                             const updated = [...wizard.eventsList];
-                            updated[idx] = { ...updated[idx], name: e.target.value };
+                            updated[idx] = { ...updated[idx], name: val };
                             setWizard({ ...wizard, eventsList: updated });
                           }}
-                          placeholder={`Event #${idx + 1} Name (e.g. Haldi)`}
-                          className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs"
+                          placeholder={`Event #${idx + 1} Custom Name`}
                         />
                         <input
                           type="date"

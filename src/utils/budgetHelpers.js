@@ -33,8 +33,21 @@ export function normalizeStudioSettings(raw) {
 }
 
 /**
+ * Common studio event presets for dropdown selection in the wizard/editor.
+ */
+export const COMMON_EVENT_TYPES = [
+  "Wedding",
+  "Reception",
+  "Haldi",
+  "Engagement",
+  "Save the Date",
+  "Mehendi",
+  "Sangeet"
+];
+
+/**
  * Returns quick-pick rate options for Photographer/Videographer rows
- * based on the event name (Wedding / Reception / General).
+ * ONLY for Reception or Wedding events so other events (e.g. Haldi) stay clean.
  */
 export function getCrewRatePresets(eventName = "") {
   const lower = String(eventName || "").toLowerCase();
@@ -51,13 +64,7 @@ export function getCrewRatePresets(eventName = "") {
       { label: "Option 2", value: 10000 }
     ];
   }
-  return [
-    { label: "Wedding 1", value: 12000 },
-    { label: "Wedding 2", value: 10000 },
-    { label: "Reception 1", value: 5000 },
-    { label: "Reception 2", value: 8000 },
-    { label: "Reception 3", value: 1000 }
-  ];
+  return [];
 }
 
 export function getDefaultCrewRate(eventName = "", role = "photo", settings = DEFAULT_STUDIO_RATES) {
