@@ -43,6 +43,45 @@ import {
 } from "../../utils/budgetHelpers";
 import { exportElementsToA4Pdf } from "../../utils/pdfExporter";
 
+function CrewRatePresetSelect({ eventName, value, inputId, onSelectRate, className = "" }) {
+  const presets = getCrewRatePresets(eventName);
+  const numVal = Number(value);
+  const matched = presets.find((opt) => opt.value === numVal);
+  const selectValue = matched ? String(matched.value) : "custom";
+
+  return (
+    <select
+      value={selectValue}
+      onChange={(e) => {
+        const val = e.target.value;
+        if (val === "custom") {
+          const el = inputId ? document.getElementById(inputId) : null;
+          if (el) {
+            requestAnimationFrame(() => {
+              el.focus();
+              el.select();
+            });
+          }
+          return;
+        }
+        onSelectRate(Number(val));
+      }}
+      aria-label="Rate preset"
+      title="Quick rate preset"
+      className={`bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5 text-zinc-200 text-xs focus:border-[#b4975a] focus:outline-none cursor-pointer ${className}`}
+    >
+      {presets.map((opt) => (
+        <option key={opt.value} value={String(opt.value)} className="bg-zinc-900 text-white">
+          {opt.label} (₹{opt.value.toLocaleString("en-IN")})
+        </option>
+      ))}
+      <option value="custom" className="bg-zinc-900 text-zinc-400">
+        Custom...
+      </option>
+    </select>
+  );
+}
+
 const createInitialWizardState = (settings, mode = "track") => ({
   mode,
   step: 1,
@@ -1216,111 +1255,87 @@ export default function AdminDreamwedOffice({
                               {evtPhotos.map((p, idx) => (
                                 <div
                                   key={p.id}
-                                  className="space-y-2 bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
+                                  className="flex flex-col sm:flex-row gap-2 sm:items-center bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
                                 >
-                                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                                    <input
-                                      type="text"
-                                      value={p.name}
-                                      onChange={(e) =>
-                                        updateListItemById("photographers", p.id, "name", e.target.value)
+                                  <input
+                                    type="text"
+                                    value={p.name}
+                                    onChange={(e) =>
+                                      updateListItemById("photographers", p.id, "name", e.target.value)
+                                    }
+                                    placeholder="Photographer Name"
+                                    className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                  />
+                                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                                    <CrewRatePresetSelect
+                                      eventName={ev.name}
+                                      value={p.charge}
+                                      inputId={`editor-photo-rate-${p.id}`}
+                                      onSelectRate={(val) =>
+                                        updateListItemById("photographers", p.id, "charge", val)
                                       }
-                                      placeholder="Photographer Name"
-                                      className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                      className="w-36 shrink-0"
                                     />
-                                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                                      <div className="relative flex-1 sm:w-28">
-                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
-                                          ₹
-                                        </span>
-                                        <input
-                                          id={`editor-photo-rate-${p.id}`}
-                                          type="number"
-                                          value={p.charge}
-                                          onChange={(e) =>
-                                            updateListItemById(
-                                              "photographers",
-                                              p.id,
-                                              "charge",
-                                              parseFloat(e.target.value) || 0
-                                            )
-                                          }
-                                          className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                        />
-                                      </div>
-                                      <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
-                                        <input
-                                          type="checkbox"
-                                          checked={!!p.isMe}
-                                          onChange={(e) =>
-                                            updateListItemById("photographers", p.id, "isMe", e.target.checked)
-                                          }
-                                          className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
-                                        />
-                                        <span className="text-[10px] text-amber-300 font-bold uppercase">
-                                          Me
-                                        </span>
-                                      </label>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          moveCrewWithinEvent("photographers", p.id, ev.id, -1)
+                                    <div className="relative flex-1 sm:w-28">
+                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
+                                        ₹
+                                      </span>
+                                      <input
+                                        id={`editor-photo-rate-${p.id}`}
+                                        type="number"
+                                        value={p.charge}
+                                        onChange={(e) =>
+                                          updateListItemById(
+                                            "photographers",
+                                            p.id,
+                                            "charge",
+                                            parseFloat(e.target.value) || 0
+                                          )
                                         }
-                                        disabled={idx === 0}
-                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                        title="Move Up"
-                                      >
-                                        <ArrowUp size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          moveCrewWithinEvent("photographers", p.id, ev.id, 1)
-                                        }
-                                        disabled={idx === evtPhotos.length - 1}
-                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                        title="Move Down"
-                                      >
-                                        <ArrowDown size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => removeListItemById("photographers", p.id)}
-                                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
-                                      >
-                                        <Trash2 size={13} />
-                                      </button>
+                                        className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
+                                      />
                                     </div>
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {getCrewRatePresets(ev.name).map((opt) => (
-                                      <button
-                                        key={opt.value}
-                                        type="button"
-                                        onClick={() =>
-                                          updateListItemById("photographers", p.id, "charge", opt.value)
+                                    <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
+                                      <input
+                                        type="checkbox"
+                                        checked={!!p.isMe}
+                                        onChange={(e) =>
+                                          updateListItemById("photographers", p.id, "isMe", e.target.checked)
                                         }
-                                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                                          Number(p.charge) === opt.value
-                                            ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
-                                            : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
-                                        }`}
-                                      >
-                                        {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
-                                      </button>
-                                    ))}
+                                        className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
+                                      />
+                                      <span className="text-[10px] text-amber-300 font-bold uppercase">
+                                        Me
+                                      </span>
+                                    </label>
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const el = document.getElementById(`editor-photo-rate-${p.id}`);
-                                        if (el) {
-                                          el.focus();
-                                          el.select();
-                                        }
-                                      }}
-                                      className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
+                                      onClick={() =>
+                                        moveCrewWithinEvent("photographers", p.id, ev.id, -1)
+                                      }
+                                      disabled={idx === 0}
+                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                      title="Move Up"
                                     >
-                                      Type Custom
+                                      <ArrowUp size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        moveCrewWithinEvent("photographers", p.id, ev.id, 1)
+                                      }
+                                      disabled={idx === evtPhotos.length - 1}
+                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                      title="Move Down"
+                                    >
+                                      <ArrowDown size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeListItemById("photographers", p.id)}
+                                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
+                                    >
+                                      <Trash2 size={13} />
                                     </button>
                                   </div>
                                 </div>
@@ -1347,111 +1362,87 @@ export default function AdminDreamwedOffice({
                               {evtVideos.map((v, idx) => (
                                 <div
                                   key={v.id}
-                                  className="space-y-2 bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
+                                  className="flex flex-col sm:flex-row gap-2 sm:items-center bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-800/80"
                                 >
-                                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                                    <input
-                                      type="text"
-                                      value={v.name}
-                                      onChange={(e) =>
-                                        updateListItemById("videographers", v.id, "name", e.target.value)
+                                  <input
+                                    type="text"
+                                    value={v.name}
+                                    onChange={(e) =>
+                                      updateListItemById("videographers", v.id, "name", e.target.value)
+                                    }
+                                    placeholder="Videographer Name"
+                                    className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                  />
+                                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                                    <CrewRatePresetSelect
+                                      eventName={ev.name}
+                                      value={v.charge}
+                                      inputId={`editor-video-rate-${v.id}`}
+                                      onSelectRate={(val) =>
+                                        updateListItemById("videographers", v.id, "charge", val)
                                       }
-                                      placeholder="Videographer Name"
-                                      className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none flex-1"
+                                      className="w-36 shrink-0"
                                     />
-                                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                                      <div className="relative flex-1 sm:w-28">
-                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
-                                          ₹
-                                        </span>
-                                        <input
-                                          id={`editor-video-rate-${v.id}`}
-                                          type="number"
-                                          value={v.charge}
-                                          onChange={(e) =>
-                                            updateListItemById(
-                                              "videographers",
-                                              v.id,
-                                              "charge",
-                                              parseFloat(e.target.value) || 0
-                                            )
-                                          }
-                                          className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
-                                        />
-                                      </div>
-                                      <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
-                                        <input
-                                          type="checkbox"
-                                          checked={!!v.isMe}
-                                          onChange={(e) =>
-                                            updateListItemById("videographers", v.id, "isMe", e.target.checked)
-                                          }
-                                          className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
-                                        />
-                                        <span className="text-[10px] text-amber-300 font-bold uppercase">
-                                          Me
-                                        </span>
-                                      </label>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          moveCrewWithinEvent("videographers", v.id, ev.id, -1)
+                                    <div className="relative flex-1 sm:w-28">
+                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
+                                        ₹
+                                      </span>
+                                      <input
+                                        id={`editor-video-rate-${v.id}`}
+                                        type="number"
+                                        value={v.charge}
+                                        onChange={(e) =>
+                                          updateListItemById(
+                                            "videographers",
+                                            v.id,
+                                            "charge",
+                                            parseFloat(e.target.value) || 0
+                                          )
                                         }
-                                        disabled={idx === 0}
-                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                        title="Move Up"
-                                      >
-                                        <ArrowUp size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          moveCrewWithinEvent("videographers", v.id, ev.id, 1)
-                                        }
-                                        disabled={idx === evtVideos.length - 1}
-                                        className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
-                                        title="Move Down"
-                                      >
-                                        <ArrowDown size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => removeListItemById("videographers", v.id)}
-                                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
-                                      >
-                                        <Trash2 size={13} />
-                                      </button>
+                                        className="bg-zinc-900 border border-zinc-800 rounded-xl pl-6 pr-2.5 py-1.5 text-white text-xs focus:border-[#b4975a] focus:outline-none w-full text-right"
+                                      />
                                     </div>
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {getCrewRatePresets(ev.name).map((opt) => (
-                                      <button
-                                        key={opt.value}
-                                        type="button"
-                                        onClick={() =>
-                                          updateListItemById("videographers", v.id, "charge", opt.value)
+                                    <label className="flex items-center gap-1.5 cursor-pointer select-none px-1.5">
+                                      <input
+                                        type="checkbox"
+                                        checked={!!v.isMe}
+                                        onChange={(e) =>
+                                          updateListItemById("videographers", v.id, "isMe", e.target.checked)
                                         }
-                                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                                          Number(v.charge) === opt.value
-                                            ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
-                                            : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
-                                        }`}
-                                      >
-                                        {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
-                                      </button>
-                                    ))}
+                                        className="rounded border-zinc-700 text-[#b4975a] bg-zinc-900 w-3.5 h-3.5"
+                                      />
+                                      <span className="text-[10px] text-amber-300 font-bold uppercase">
+                                        Me
+                                      </span>
+                                    </label>
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const el = document.getElementById(`editor-video-rate-${v.id}`);
-                                        if (el) {
-                                          el.focus();
-                                          el.select();
-                                        }
-                                      }}
-                                      className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
+                                      onClick={() =>
+                                        moveCrewWithinEvent("videographers", v.id, ev.id, -1)
+                                      }
+                                      disabled={idx === 0}
+                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                      title="Move Up"
                                     >
-                                      Type Custom
+                                      <ArrowUp size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        moveCrewWithinEvent("videographers", v.id, ev.id, 1)
+                                      }
+                                      disabled={idx === evtVideos.length - 1}
+                                      className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                                      title="Move Down"
+                                    >
+                                      <ArrowDown size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeListItemById("videographers", v.id)}
+                                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-1.5 rounded-lg cursor-pointer"
+                                    >
+                                      <Trash2 size={13} />
                                     </button>
                                   </div>
                                 </div>
@@ -2437,87 +2428,66 @@ export default function AdminDreamwedOffice({
                             </button>
                           </div>
                           {evtPhotos.map((p) => (
-                            <div key={p.id} className="space-y-1.5 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
-                              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                            <div
+                              key={p.id}
+                              className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80"
+                            >
+                              <input
+                                type="text"
+                                value={p.name}
+                                onChange={(e) =>
+                                  setWizard((prev) => ({
+                                    ...prev,
+                                    photographers: prev.photographers.map((x) =>
+                                      x.id === p.id ? { ...x, name: e.target.value } : x
+                                    )
+                                  }))
+                                }
+                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
+                              />
+                              <CrewRatePresetSelect
+                                eventName={ev.name}
+                                value={p.charge}
+                                inputId={`wizard-photo-rate-${p.id}`}
+                                onSelectRate={(val) =>
+                                  setWizard((prev) => ({
+                                    ...prev,
+                                    photographers: prev.photographers.map((x) =>
+                                      x.id === p.id ? { ...x, charge: val } : x
+                                    )
+                                  }))
+                                }
+                                className="w-36 shrink-0"
+                              />
+                              <input
+                                id={`wizard-photo-rate-${p.id}`}
+                                type="number"
+                                value={p.charge}
+                                onChange={(e) =>
+                                  setWizard((prev) => ({
+                                    ...prev,
+                                    photographers: prev.photographers.map((x) =>
+                                      x.id === p.id ? { ...x, charge: e.target.value } : x
+                                    )
+                                  }))
+                                }
+                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
+                              />
+                              <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
                                 <input
-                                  type="text"
-                                  value={p.name}
+                                  type="checkbox"
+                                  checked={p.isMe}
                                   onChange={(e) =>
                                     setWizard((prev) => ({
                                       ...prev,
                                       photographers: prev.photographers.map((x) =>
-                                        x.id === p.id ? { ...x, name: e.target.value } : x
+                                        x.id === p.id ? { ...x, isMe: e.target.checked } : x
                                       )
                                     }))
                                   }
-                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
                                 />
-                                <input
-                                  id={`wizard-photo-rate-${p.id}`}
-                                  type="number"
-                                  value={p.charge}
-                                  onChange={(e) =>
-                                    setWizard((prev) => ({
-                                      ...prev,
-                                      photographers: prev.photographers.map((x) =>
-                                        x.id === p.id ? { ...x, charge: e.target.value } : x
-                                      )
-                                    }))
-                                  }
-                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
-                                />
-                                <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
-                                  <input
-                                    type="checkbox"
-                                    checked={p.isMe}
-                                    onChange={(e) =>
-                                      setWizard((prev) => ({
-                                        ...prev,
-                                        photographers: prev.photographers.map((x) =>
-                                          x.id === p.id ? { ...x, isMe: e.target.checked } : x
-                                        )
-                                      }))
-                                    }
-                                  />
-                                  Me
-                                </label>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {getCrewRatePresets(ev.name).map((opt) => (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    onClick={() =>
-                                      setWizard((prev) => ({
-                                        ...prev,
-                                        photographers: prev.photographers.map((x) =>
-                                          x.id === p.id ? { ...x, charge: opt.value } : x
-                                        )
-                                      }))
-                                    }
-                                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                                      Number(p.charge) === opt.value
-                                        ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
-                                        : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
-                                    }`}
-                                  >
-                                    {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
-                                  </button>
-                                ))}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const el = document.getElementById(`wizard-photo-rate-${p.id}`);
-                                    if (el) {
-                                      el.focus();
-                                      el.select();
-                                    }
-                                  }}
-                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
-                                >
-                                  Type Custom
-                                </button>
-                              </div>
+                                Me
+                              </label>
                             </div>
                           ))}
                         </div>
@@ -2548,87 +2518,66 @@ export default function AdminDreamwedOffice({
                             </button>
                           </div>
                           {evtVideos.map((v) => (
-                            <div key={v.id} className="space-y-1.5 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
-                              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                            <div
+                              key={v.id}
+                              className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80"
+                            >
+                              <input
+                                type="text"
+                                value={v.name}
+                                onChange={(e) =>
+                                  setWizard((prev) => ({
+                                    ...prev,
+                                    videographers: prev.videographers.map((x) =>
+                                      x.id === v.id ? { ...x, name: e.target.value } : x
+                                    )
+                                  }))
+                                }
+                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
+                              />
+                              <CrewRatePresetSelect
+                                eventName={ev.name}
+                                value={v.charge}
+                                inputId={`wizard-video-rate-${v.id}`}
+                                onSelectRate={(val) =>
+                                  setWizard((prev) => ({
+                                    ...prev,
+                                    videographers: prev.videographers.map((x) =>
+                                      x.id === v.id ? { ...x, charge: val } : x
+                                    )
+                                  }))
+                                }
+                                className="w-36 shrink-0"
+                              />
+                              <input
+                                id={`wizard-video-rate-${v.id}`}
+                                type="number"
+                                value={v.charge}
+                                onChange={(e) =>
+                                  setWizard((prev) => ({
+                                    ...prev,
+                                    videographers: prev.videographers.map((x) =>
+                                      x.id === v.id ? { ...x, charge: e.target.value } : x
+                                    )
+                                  }))
+                                }
+                                className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
+                              />
+                              <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
                                 <input
-                                  type="text"
-                                  value={v.name}
+                                  type="checkbox"
+                                  checked={v.isMe}
                                   onChange={(e) =>
                                     setWizard((prev) => ({
                                       ...prev,
                                       videographers: prev.videographers.map((x) =>
-                                        x.id === v.id ? { ...x, name: e.target.value } : x
+                                        x.id === v.id ? { ...x, isMe: e.target.checked } : x
                                       )
                                     }))
                                   }
-                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs flex-1 min-w-[140px]"
                                 />
-                                <input
-                                  id={`wizard-video-rate-${v.id}`}
-                                  type="number"
-                                  value={v.charge}
-                                  onChange={(e) =>
-                                    setWizard((prev) => ({
-                                      ...prev,
-                                      videographers: prev.videographers.map((x) =>
-                                        x.id === v.id ? { ...x, charge: e.target.value } : x
-                                      )
-                                    }))
-                                  }
-                                  className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-white text-xs w-28 text-right"
-                                />
-                                <label className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
-                                  <input
-                                    type="checkbox"
-                                    checked={v.isMe}
-                                    onChange={(e) =>
-                                      setWizard((prev) => ({
-                                        ...prev,
-                                        videographers: prev.videographers.map((x) =>
-                                          x.id === v.id ? { ...x, isMe: e.target.checked } : x
-                                        )
-                                      }))
-                                    }
-                                  />
-                                  Me
-                                </label>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {getCrewRatePresets(ev.name).map((opt) => (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    onClick={() =>
-                                      setWizard((prev) => ({
-                                        ...prev,
-                                        videographers: prev.videographers.map((x) =>
-                                          x.id === v.id ? { ...x, charge: opt.value } : x
-                                        )
-                                      }))
-                                    }
-                                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                                      Number(v.charge) === opt.value
-                                        ? "bg-[#b4975a] text-zinc-950 border-[#b4975a]"
-                                        : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"
-                                    }`}
-                                  >
-                                    {opt.label}: ₹{opt.value.toLocaleString("en-IN")}
-                                  </button>
-                                ))}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const el = document.getElementById(`wizard-video-rate-${v.id}`);
-                                    if (el) {
-                                      el.focus();
-                                      el.select();
-                                    }
-                                  }}
-                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white cursor-pointer"
-                                >
-                                  Type Custom
-                                </button>
-                              </div>
+                                Me
+                              </label>
                             </div>
                           ))}
                         </div>
