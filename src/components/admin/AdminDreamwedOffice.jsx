@@ -26,7 +26,8 @@ import {
   Check,
   Layout,
   ChevronRight,
-  ChevronLeft
+  ChevronLeft,
+  RefreshCw
 } from "lucide-react";
 import {
   generateId,
@@ -74,6 +75,8 @@ const createInitialWizardState = (settings, mode = "track") => ({
 export default function AdminDreamwedOffice({
   officeBudgets,
   officeSettings,
+  officeSyncStatus = "idle",
+  onSyncNow,
   selectedBudget,
   setSelectedBudget,
   saveOfficeBudgetAPI,
@@ -96,10 +99,11 @@ export default function AdminDreamwedOffice({
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizard, setWizard] = useState(() => createInitialWizardState(officeSettings, "track"));
 
-  // Copy feedback
+  // Copy feedback & submission guards
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [copiedPackage, setCopiedPackage] = useState(false);
   const [savingBudget, setSavingBudget] = useState(false);
+  const [wizardSubmitting, setWizardSubmitting] = useState(false);
 
   // PDF Report Modal
   const [reportBudget, setReportBudget] = useState(null);
@@ -129,14 +133,14 @@ export default function AdminDreamwedOffice({
     }
   };
 
-  const handleOpenProposalAndSave = async () => {
+  const handleOpenProposalAndSave = () => {
     if (!selectedBudget) return;
-    try {
-      await saveOfficeBudgetAPI(selectedBudget);
-    } catch {
-      // Proceed even if API unavailable; localStorage already updated
-    }
+    // Open proposal synchronously inside click gesture so mobile/desktop browsers never block the tab,
+    // while saving optimistically to localStorage and pushing to cloud in background.
     handleOpenProposalFromBudget(selectedBudget);
+    saveOfficeBudgetAPI(selectedBudget).catch((err) => {
+      console.warn("Background cloud save failed when opening proposal:", err);
+    });
   };
 
   // Event schedule operations (with Move Up / Move Down)
@@ -365,74 +369,80 @@ export default function AdminDreamwedOffice({
 
   const handleWizardSubmit = async (e) => {
     e.preventDefault();
-    const cleanedEvents = wizard.eventsList
-      .filter((ev) => ev.name && ev.name.trim())
-      .map((ev) => ({ ...ev, name: ev.name.trim() }));
+    if (wizardSubmitting) return;
+    setWizardSubmitting(true);
+    try {
+      const cleanedEvents = wizard.eventsList
+        .filter((ev) => ev.name && ev.name.trim())
+        .map((ev) => ({ ...ev, name: ev.name.trim() }));
 
-    const validEventIds = new Set(cleanedEvents.map((ev) => ev.id));
-    const photographers = wizard.photographers.map((p) => ({
-      id: p.id || generateId(),
-      name: p.name,
-      charge: Number(p.charge) || 0,
-      isMe: !!p.isMe,
-      eventId: validEventIds.has(p.eventId) ? p.eventId : cleanedEvents[0]?.id || ""
-    }));
-    const videographers = wizard.videographers.map((v) => ({
-      id: v.id || generateId(),
-      name: v.name,
-      charge: Number(v.charge) || 0,
-      isMe: !!v.isMe,
-      eventId: validEventIds.has(v.eventId) ? v.eventId : cleanedEvents[0]?.id || ""
-    }));
+      const validEventIds = new Set(cleanedEvents.map((ev) => ev.id));
+      const photographers = wizard.photographers.map((p) => ({
+        id: p.id || generateId(),
+        name: p.name,
+        charge: Number(p.charge) || 0,
+        isMe: !!p.isMe,
+        eventId: validEventIds.has(p.eventId) ? p.eventId : cleanedEvents[0]?.id || ""
+      }));
+      const videographers = wizard.videographers.map((v) => ({
+        id: v.id || generateId(),
+        name: v.name,
+        charge: Number(v.charge) || 0,
+        isMe: !!v.isMe,
+        eventId: validEventIds.has(v.eventId) ? v.eventId : cleanedEvents[0]?.id || ""
+      }));
 
-    const { suggestedPrice } = computeWizardExpenseAndSuggested(wizard);
-    const finalPrice =
-      wizard.mode === "create" && !wizard.packagePrice
-        ? suggestedPrice
-        : Number(wizard.packagePrice) || 0;
+      const { suggestedPrice } = computeWizardExpenseAndSuggested(wizard);
+      const finalPrice =
+        wizard.mode === "create" && !wizard.packagePrice
+          ? suggestedPrice
+          : Number(wizard.packagePrice) || 0;
 
-    const newBudget = {
-      id: generateId(),
-      clientName: wizard.clientName.trim(),
-      date: cleanedEvents[0]?.date || "",
-      location: wizard.location.trim(),
-      packagePrice: finalPrice,
-      travelCharge: Number(wizard.travelCharge) || 0,
-      travelPaidByCustomer: !!wizard.travelPaidByCustomer,
-      stayExpense: Number(wizard.stayExpense) || 0,
-      foodExpense: Number(wizard.foodExpense) || 0,
-      budgetMode: "standard",
-      targetProfit: 0,
-      photographers,
-      videographers,
-      droneCharge: Number(wizard.droneCharge) || 0,
-      stdPhotoCharge: wizard.includeStd ? Number(wizard.stdPhotoCharge) || 0 : 0,
-      stdPhotoIsMe: wizard.includeStd ? !!wizard.stdPhotoIsMe : false,
-      stdVideoCharge: wizard.includeStd ? Number(wizard.stdVideoCharge) || 0 : 0,
-      stdVideoIsMe: wizard.includeStd ? !!wizard.stdVideoIsMe : false,
-      stdPerPhotoCharge: wizard.includeStd ? Number(wizard.stdPerPhotoCharge) || 0 : 0,
-      stdPhotoQty: wizard.includeStd ? parseInt(wizard.stdPhotoQty, 10) || 0 : 0,
-      stdEditingCharge: wizard.includeStd ? Number(wizard.stdEditingCharge) || 0 : 0,
-      albumQty: parseInt(wizard.albumQty, 10) || 0,
-      albumCoverCharge: Number(wizard.albumCoverCharge) || 0,
-      albumLeafs: parseInt(wizard.albumLeafs, 10) || 0,
-      albumLeafCharge: Number(wizard.albumLeafCharge) || 0,
-      albumDesigningCharge: Number(wizard.albumDesigningCharge) || 0,
-      frames: [],
-      customExpenses: [],
-      eventsList: cleanedEvents,
-      videoEditingCharge: Number(wizard.videoEditingCharge) || 0,
-      pendriveCharge: Number(wizard.pendriveCharge) || 0,
-      includeHdHighlight: true,
-      includeReel: true,
-      includeFullHd: true,
-      include2Frames: true,
-      createdAt: new Date().toISOString()
-    };
+      const newBudget = {
+        id: generateId(),
+        clientName: wizard.clientName.trim(),
+        date: cleanedEvents[0]?.date || "",
+        location: wizard.location.trim(),
+        packagePrice: finalPrice,
+        travelCharge: Number(wizard.travelCharge) || 0,
+        travelPaidByCustomer: !!wizard.travelPaidByCustomer,
+        stayExpense: Number(wizard.stayExpense) || 0,
+        foodExpense: Number(wizard.foodExpense) || 0,
+        budgetMode: "standard",
+        targetProfit: 0,
+        photographers,
+        videographers,
+        droneCharge: Number(wizard.droneCharge) || 0,
+        stdPhotoCharge: wizard.includeStd ? Number(wizard.stdPhotoCharge) || 0 : 0,
+        stdPhotoIsMe: wizard.includeStd ? !!wizard.stdPhotoIsMe : false,
+        stdVideoCharge: wizard.includeStd ? Number(wizard.stdVideoCharge) || 0 : 0,
+        stdVideoIsMe: wizard.includeStd ? !!wizard.stdVideoIsMe : false,
+        stdPerPhotoCharge: wizard.includeStd ? Number(wizard.stdPerPhotoCharge) || 0 : 0,
+        stdPhotoQty: wizard.includeStd ? parseInt(wizard.stdPhotoQty, 10) || 0 : 0,
+        stdEditingCharge: wizard.includeStd ? Number(wizard.stdEditingCharge) || 0 : 0,
+        albumQty: parseInt(wizard.albumQty, 10) || 0,
+        albumCoverCharge: Number(wizard.albumCoverCharge) || 0,
+        albumLeafs: parseInt(wizard.albumLeafs, 10) || 0,
+        albumLeafCharge: Number(wizard.albumLeafCharge) || 0,
+        albumDesigningCharge: Number(wizard.albumDesigningCharge) || 0,
+        frames: [],
+        customExpenses: [],
+        eventsList: cleanedEvents,
+        videoEditingCharge: Number(wizard.videoEditingCharge) || 0,
+        pendriveCharge: Number(wizard.pendriveCharge) || 0,
+        includeHdHighlight: true,
+        includeReel: true,
+        includeFullHd: true,
+        include2Frames: true,
+        createdAt: new Date().toISOString()
+      };
 
-    const saved = await saveOfficeBudgetAPI(newBudget);
-    setWizardOpen(false);
-    openEditorFor(saved || newBudget);
+      setWizardOpen(false);
+      openEditorFor(newBudget);
+      await saveOfficeBudgetAPI(newBudget);
+    } finally {
+      setWizardSubmitting(false);
+    }
   };
 
   // Report PDF Export
@@ -499,6 +509,32 @@ export default function AdminDreamwedOffice({
             <span className="px-2.5 py-0.5 rounded-full bg-[#b4975a]/15 border border-[#b4975a]/30 text-[#d4af37] text-[10px] font-bold uppercase tracking-wider">
               {officeBudgets.length} Budgets
             </span>
+            {typeof onSyncNow === "function" && (
+              <button
+                type="button"
+                onClick={onSyncNow}
+                className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-all ${
+                  officeSyncStatus === "synced"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                    : officeSyncStatus === "syncing"
+                    ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                    : "bg-zinc-900 border-zinc-700 text-zinc-300 hover:text-white"
+                }`}
+                title="Sync Dreamwed Office budgets with Cloud & Desktop"
+              >
+                <RefreshCw
+                  size={10}
+                  className={officeSyncStatus === "syncing" ? "animate-spin" : ""}
+                />
+                <span>
+                  {officeSyncStatus === "syncing"
+                    ? "Syncing..."
+                    : officeSyncStatus === "synced"
+                    ? "Cloud Synced"
+                    : "Sync Now"}
+                </span>
+              </button>
+            )}
           </div>
           <p className="text-zinc-500 text-[11px] font-light mt-1">
             Studio wedding budget manager, crew planner, Save the Date &amp; instant proposal/PDF studio.
@@ -760,7 +796,11 @@ export default function AdminDreamwedOffice({
                         <Copy size={13} />
                       </button>
                       <button
-                        onClick={() => deleteOfficeBudgetAPI(b.id)}
+                        onClick={() => {
+                          if (window.confirm(`Delete budget for "${b.clientName}"?`)) {
+                            deleteOfficeBudgetAPI(b.id);
+                          }
+                        }}
                         className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 p-2 rounded-xl transition-all cursor-pointer"
                         title="Delete"
                       >
@@ -2580,9 +2620,10 @@ export default function AdminDreamwedOffice({
                 ) : (
                   <button
                     type="submit"
-                    className="bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                    disabled={wizardSubmitting}
+                    className="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-bold py-2.5 px-5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Check size={14} /> Finish &amp; Open Calculator
+                    <Check size={14} /> {wizardSubmitting ? "Saving..." : "Finish & Open Calculator"}
                   </button>
                 )}
               </div>

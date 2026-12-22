@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import SEO from "../components/SEO";
 import { exportElementsToA4Pdf } from "../utils/pdfExporter";
+import { getApiBase } from "../utils/safeStorage";
 import {
   PARVATHY_SAMPLE_PROPOSAL,
   AVAILABLE_STOCK_PHOTOS,
@@ -40,14 +41,23 @@ function buildEventsFromTrackerData(temp) {
 
   // 1. If eventsList has items, map them
   if (eventsList.length > 0) {
+    const stopWords = new Set(["the", "and", "for", "with", "only", "photo", "video", "coverage", "ceremony", "shoot", "session"]);
     const validEventIds = new Set(eventsList.map((e) => e.id));
     const findMatchedEventId = (crewMember) => {
       if (crewMember.eventId && validEventIds.has(crewMember.eventId)) {
         return crewMember.eventId;
       }
       const lower = (crewMember.name || "").toLowerCase();
-      const byName = eventsList.find((ev) => ev.name && lower.includes(ev.name.toLowerCase()));
-      return byName ? byName.id : eventsList[0].id;
+      const byExact = eventsList.find((ev) => ev.name && lower.includes(ev.name.toLowerCase()));
+      if (byExact) return byExact.id;
+      const byToken = eventsList.find((ev) => {
+        const tokens = (ev.name || "")
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((t) => t.length >= 3 && !stopWords.has(t));
+        return tokens.some((tok) => lower.includes(tok));
+      });
+      return byToken ? byToken.id : eventsList[0].id;
     };
 
     events = eventsList.map((ev) => {
@@ -524,12 +534,25 @@ export default function DigitalProposal() {
 
       localStorage.setItem("vows_and_values_events", JSON.stringify(storedEvents));
       
-      // Also sync temp_proposal_data
+      // Also sync temp_proposal_data and push updated budget to backend office API
+      const syncedRecord = existingIdx !== -1 ? storedEvents[existingIdx] : mappedEvent;
+      syncedRecord.updatedAt = new Date().toISOString();
+      localStorage.setItem("vows_and_values_events", JSON.stringify(storedEvents));
       localStorage.setItem("temp_proposal_data", JSON.stringify({
-        ...mappedEvent,
+        ...syncedRecord,
         events: proposal.events,
         price: proposal.price
       }));
+
+      try {
+        fetch(`${getApiBase()}/api/office/budgets`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(syncedRecord)
+        }).catch(() => null);
+      } catch {
+        // Ignore network errors on static/offline proposal save
+      }
     } catch (e) {
       console.warn("Could not sync proposal to vows_and_values_events:", e);
     }

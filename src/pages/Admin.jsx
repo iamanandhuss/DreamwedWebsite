@@ -15,6 +15,7 @@ import AdminDreamwedOffice from "../components/admin/AdminDreamwedOffice";
 import defaultOfficeBudgets from "../data/defaultOfficeBudgets.json";
 import { getApiBase } from "../utils/safeStorage";
 import { exportElementsToA4Pdf } from "../utils/pdfExporter";
+import { mergeOfficeBudgets } from "../utils/budgetHelpers";
 import {
   verifyAdminCredentials,
   hasValidAdminSession,
@@ -193,17 +194,34 @@ const Admin = () => {
   const [syncingGalId, setSyncingGalId] = useState(null);
   const [zippingState, setZippingState] = useState(null);
 
-  // Dreamwed Office states
-  const [officeBudgets, setOfficeBudgets] = useState(defaultOfficeBudgets || []);
+  // Dreamwed Office states (load from localStorage first so offline/local edits are never lost on startup)
+  const [officeBudgets, setOfficeBudgets] = useState(() => {
+    try {
+      const local = JSON.parse(localStorage.getItem("vows_and_values_events") || "[]");
+      if (Array.isArray(local) && local.length > 0) return local;
+    } catch (e) {
+      console.warn("Could not parse local budgets:", e);
+    }
+    return defaultOfficeBudgets || [];
+  });
+  const [officeSyncStatus, setOfficeSyncStatus] = useState("idle"); // idle | syncing | synced | local
   const [officeInvoices, setOfficeInvoices] = useState([]);
-  const [officeSettings, setOfficeSettings] = useState({
-    photoCharge: 15000,
-    videoCharge: 20000,
-    albumCoverCharge: 2000,
-    albumLeafCharge: 75,
-    albumDesigningCharge: 300,
-    videoEditingCharge: 8000,
-    pendriveCharge: 500
+  const [officeSettings, setOfficeSettings] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("vows_and_values_default_rates") || "null");
+      if (saved && typeof saved === "object") return saved;
+    } catch {
+      // ignore
+    }
+    return {
+      photoCharge: 15000,
+      videoCharge: 20000,
+      albumCoverCharge: 2000,
+      albumLeafCharge: 75,
+      albumDesigningCharge: 300,
+      videoEditingCharge: 8000,
+      pendriveCharge: 500
+    };
   });
   
   // Budget Tracker workspace states
@@ -221,95 +239,171 @@ const Admin = () => {
   const [dragOver, setDragOver] = useState(false);
 
   const fetchOfficeData = async () => {
+    setOfficeSyncStatus("syncing");
+    let localBudgets = [];
+    let deletedIds = [];
+    try {
+      localBudgets = JSON.parse(localStorage.getItem("vows_and_values_events") || "[]");
+      if (!Array.isArray(localBudgets) || localBudgets.length === 0) {
+        localBudgets = defaultOfficeBudgets || [];
+      }
+    } catch {
+      localBudgets = defaultOfficeBudgets || [];
+    }
+    try {
+      deletedIds = JSON.parse(localStorage.getItem("dreamwed_deleted_budget_ids") || "[]");
+    } catch {
+      deletedIds = [];
+    }
+
     try {
       const [budgetsRes, invoicesRes, settingsRes] = await Promise.all([
         fetch(`${API_BASE}/api/office/budgets`),
         fetch(`${API_BASE}/api/office/invoices`),
         fetch(`${API_BASE}/api/office/settings`)
       ]);
+
       if (budgetsRes.ok) {
-        const data = await budgetsRes.json();
-        setOfficeBudgets(Array.isArray(data) && data.length > 0 ? data : defaultOfficeBudgets);
+        const remoteBudgets = await budgetsRes.json();
+        const remoteArr = Array.isArray(remoteBudgets) ? remoteBudgets : [];
+        const merged = mergeOfficeBudgets(localBudgets, remoteArr, deletedIds);
+        setOfficeBudgets(merged);
+        try {
+          localStorage.setItem("vows_and_values_events", JSON.stringify(merged));
+        } catch (err) {
+          console.warn("Could not cache merged budgets:", err);
+        }
+
+        // Push any local-only or newer budgets up to cloud server
+        const remoteMap = new Map(remoteArr.map((r) => [r.id, r]));
+        const toPush = merged.filter((m) => {
+          const r = remoteMap.get(m.id);
+          if (!r) return true;
+          const mTime = Date.parse(m.updatedAt || m.createdAt || 0) || 0;
+          const rTime = Date.parse(r.updatedAt || r.createdAt || 0) || 0;
+          return mTime > rTime;
+        });
+        if (toPush.length > 0) {
+          Promise.all(
+            toPush.map((item) =>
+              fetch(`${API_BASE}/api/office/budgets`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(item)
+              }).catch(() => null)
+            )
+          );
+        }
+        setOfficeSyncStatus("synced");
       } else {
-        const local = JSON.parse(localStorage.getItem("vows_and_values_events") || "[]");
-        setOfficeBudgets(Array.isArray(local) && local.length > 0 ? local : defaultOfficeBudgets);
+        setOfficeBudgets(localBudgets);
+        setOfficeSyncStatus("local");
       }
-      if (invoicesRes.ok) setOfficeInvoices(await invoicesRes.ok ? await invoicesRes.json() : []);
-      if (settingsRes.ok) setOfficeSettings(await settingsRes.ok ? await settingsRes.json() : {
-        photoCharge: 15000,
-        videoCharge: 20000,
-        albumCoverCharge: 2000,
-        albumLeafCharge: 75,
-        albumDesigningCharge: 300,
-        videoEditingCharge: 8000,
-        pendriveCharge: 500
-      });
+
+      if (invoicesRes.ok) {
+        const invData = await invoicesRes.json();
+        if (Array.isArray(invData) && invData.length > 0) {
+          setOfficeInvoices(invData);
+          localStorage.setItem("dreamwed_saved_invoices", JSON.stringify(invData));
+        }
+      }
+      if (settingsRes.ok) {
+        const setData = await settingsRes.json();
+        if (setData && typeof setData === "object") {
+          setOfficeSettings(setData);
+          localStorage.setItem("vows_and_values_default_rates", JSON.stringify(setData));
+        }
+      }
     } catch (e) {
       console.error("Error fetching office data, loading from localStorage:", e);
-      const local = JSON.parse(localStorage.getItem("vows_and_values_events") || "[]");
-      setOfficeBudgets(Array.isArray(local) && local.length > 0 ? local : defaultOfficeBudgets);
+      setOfficeBudgets(localBudgets);
       setOfficeInvoices(JSON.parse(localStorage.getItem("dreamwed_saved_invoices") || "[]"));
-      setOfficeSettings(JSON.parse(localStorage.getItem("vows_and_values_default_rates") || JSON.stringify({
-        photoCharge: 15000,
-        videoCharge: 20000,
-        albumCoverCharge: 2000,
-        albumLeafCharge: 75,
-        albumDesigningCharge: 300,
-        videoEditingCharge: 8000,
-        pendriveCharge: 500
-      })));
+      setOfficeSyncStatus("local");
     }
   };
 
   const saveOfficeBudgetAPI = async (budget) => {
-    const saveLocally = (item) => {
-      const updated = officeBudgets.some(b => b.id === item.id)
-        ? officeBudgets.map(b => b.id === item.id ? item : b)
-        : [item, ...officeBudgets];
-      setOfficeBudgets(updated);
+    const stamped = {
+      ...budget,
+      updatedAt: new Date().toISOString()
+    };
+
+    // Optimistic local save FIRST so edits and proposal handoffs never block on server wakeup
+    setOfficeBudgets((prev) => {
+      const updated = prev.some((b) => b.id === stamped.id)
+        ? prev.map((b) => (b.id === stamped.id ? stamped : b))
+        : [stamped, ...prev];
       try {
         localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
+        const deleted = JSON.parse(localStorage.getItem("dreamwed_deleted_budget_ids") || "[]");
+        if (deleted.includes(stamped.id)) {
+          localStorage.setItem(
+            "dreamwed_deleted_budget_ids",
+            JSON.stringify(deleted.filter((d) => d !== stamped.id))
+          );
+        }
       } catch (storageErr) {
         console.warn("Could not persist budgets to localStorage:", storageErr);
       }
-      return item;
-    };
+      return updated;
+    });
 
+    setOfficeSyncStatus("syncing");
     try {
       const res = await fetch(`${API_BASE}/api/office/budgets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(budget)
+        body: JSON.stringify(stamped)
       });
       if (res.ok) {
         const saved = await res.json();
-        return saveLocally(saved);
+        setOfficeBudgets((prev) => {
+          const updated = prev.some((b) => b.id === saved.id)
+            ? prev.map((b) => (b.id === saved.id ? saved : b))
+            : [saved, ...prev];
+          try {
+            localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
+          } catch {
+            // ignore
+          }
+          return updated;
+        });
+        setOfficeSyncStatus("synced");
+        return saved;
       }
+      setOfficeSyncStatus("local");
     } catch (e) {
-      console.error("Error saving budget, saving locally:", e);
+      console.error("Error saving budget to cloud, kept locally:", e);
+      setOfficeSyncStatus("local");
     }
-    return saveLocally(budget);
+    return stamped;
   };
 
   const deleteOfficeBudgetAPI = async (id) => {
-    const deleteLocally = () => {
-      const updated = officeBudgets.filter(b => b.id !== id);
-      setOfficeBudgets(updated);
+    setOfficeBudgets((prev) => {
+      const updated = prev.filter((b) => b.id !== id);
       try {
         localStorage.setItem("vows_and_values_events", JSON.stringify(updated));
+        const deleted = JSON.parse(localStorage.getItem("dreamwed_deleted_budget_ids") || "[]");
+        if (!deleted.includes(id)) {
+          localStorage.setItem("dreamwed_deleted_budget_ids", JSON.stringify([...deleted, id]));
+        }
       } catch (storageErr) {
         console.warn("Could not update localStorage after delete:", storageErr);
       }
-    };
+      return updated;
+    });
 
+    setOfficeSyncStatus("syncing");
     try {
-      await fetch(`${API_BASE}/api/office/budgets/${id}`, {
+      const res = await fetch(`${API_BASE}/api/office/budgets/${id}`, {
         method: "DELETE"
       });
+      setOfficeSyncStatus(res.ok ? "synced" : "local");
     } catch (e) {
-      console.error("Error deleting budget, deleting locally:", e);
+      console.error("Error deleting budget from cloud, deleted locally:", e);
+      setOfficeSyncStatus("local");
     }
-    deleteLocally();
   };
 
   const saveOfficeInvoiceAPI = async (invoice) => {
@@ -4582,6 +4676,8 @@ const Admin = () => {
           <AdminDreamwedOffice
             officeBudgets={officeBudgets}
             officeSettings={officeSettings}
+            officeSyncStatus={officeSyncStatus}
+            onSyncNow={fetchOfficeData}
             selectedBudget={selectedBudget}
             setSelectedBudget={setSelectedBudget}
             saveOfficeBudgetAPI={saveOfficeBudgetAPI}
@@ -4596,7 +4692,7 @@ const Admin = () => {
         )}
 
         {activeTab === "invoice-studio" && (
-          <div className="space-y-6 text-left office-theme-container bg-[#0b0f19] p-6 sm:p-8 rounded-[32px] border border-zinc-800/40">
+          <div className="space-y-6 text-left office-theme-container bg-[#0b0f19] p-4 sm:p-8 rounded-2xl sm:rounded-[32px] border border-zinc-800/40">
             {/* Header section */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>

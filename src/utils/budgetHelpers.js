@@ -185,11 +185,21 @@ export function ensureCrewHaveEventIds(event) {
   const events = event.eventsList || [];
   if (events.length === 0) return event;
 
+  const stopWords = new Set(["the", "and", "for", "with", "only", "photo", "video", "coverage", "ceremony", "shoot", "session"]);
   const validIds = new Set(events.map((e) => e.id));
   const mapNameToEventId = (name = "") => {
     const lowerName = name.toLowerCase();
     for (const ev of events) {
       if (ev.name && lowerName.includes(ev.name.toLowerCase())) {
+        return ev.id;
+      }
+    }
+    for (const ev of events) {
+      const tokens = (ev.name || "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 3 && !stopWords.has(t));
+      if (tokens.some((tok) => lowerName.includes(tok))) {
         return ev.id;
       }
     }
@@ -207,6 +217,33 @@ export function ensureCrewHaveEventIds(event) {
       eventId: v.eventId && validIds.has(v.eventId) ? v.eventId : mapNameToEventId(v.name)
     }))
   };
+}
+
+/**
+ * Two-way merge of local and cloud budgets by id and updatedAt/createdAt timestamp,
+ * skipping any explicitly deleted IDs.
+ */
+export function mergeOfficeBudgets(localList = [], remoteList = [], deletedIds = []) {
+  const deletedSet = new Set(deletedIds || []);
+  const byId = new Map();
+
+  const getStamp = (item) => {
+    const ts = Date.parse(item?.updatedAt || item?.createdAt || 0);
+    return Number.isNaN(ts) ? 0 : ts;
+  };
+
+  const consider = (item) => {
+    if (!item || !item.id || deletedSet.has(item.id)) return;
+    const prev = byId.get(item.id);
+    if (!prev || getStamp(item) >= getStamp(prev)) {
+      byId.set(item.id, item);
+    }
+  };
+
+  (Array.isArray(remoteList) ? remoteList : []).forEach(consider);
+  (Array.isArray(localList) ? localList : []).forEach(consider);
+
+  return Array.from(byId.values()).sort((a, b) => getStamp(b) - getStamp(a));
 }
 
 export function formatBudgetSummaryText(b, fin) {
