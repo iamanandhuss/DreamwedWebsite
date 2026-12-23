@@ -122,7 +122,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, immutable"
+          "value": "public, max-age=86400, must-revalidate"
         },
         {
           "key": "Content-Type",
@@ -135,7 +135,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, immutable"
+          "value": "public, max-age=86400, must-revalidate"
         },
         {
           "key": "Content-Type",
