@@ -64,12 +64,14 @@ const SEO = ({ title, description, keywords, ogImage, ogUrl, noindex = false }) 
       ogUrlTag.setAttribute("content", ogUrl || window.location.href);
     }
 
-    // 8. Update Open Graph Image (Hero representation)
+    // 8. Update Open Graph & Twitter Image (Hero representation)
     if (ogImage) {
       const ogImgTag = document.querySelector('meta[property="og:image"]');
-      if (ogImgTag) {
-        ogImgTag.setAttribute("content", ogImage);
-      }
+      if (ogImgTag) ogImgTag.setAttribute("content", ogImage);
+      const ogSecureTag = document.querySelector('meta[property="og:image:secure_url"]');
+      if (ogSecureTag) ogSecureTag.setAttribute("content", ogImage);
+      const twImgTag = document.querySelector('meta[name="twitter:image"]');
+      if (twImgTag) twImgTag.setAttribute("content", ogImage);
     }
 
     // Cleanup: Reset robots back to index when leaving unindexed pages in SPA

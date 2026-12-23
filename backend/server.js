@@ -171,7 +171,7 @@ if (fs.existsSync(websiteDist)) {
         const title = `${coupleTitle} | Dreamwed Stories`;
         const desc = `View the exclusive cinematic wedding photography journey of ${coupleTitle}.`;
         
-        let imageUrl = gallery.coverUrl || (gallery.photos && gallery.photos[0]?.url) || "https://dreamwedstories.co.in/assets/images/new_portrait_1.jpg";
+        let imageUrl = gallery.coverUrl || (gallery.photos && gallery.photos[0]?.url) || "https://dreamwedstories.co.in/og-cover.jpg";
         if (imageUrl.startsWith("/")) {
           imageUrl = `https://dreamwedstories.co.in${imageUrl}`;
         }
