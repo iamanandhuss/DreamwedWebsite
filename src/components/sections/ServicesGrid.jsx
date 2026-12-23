@@ -29,7 +29,7 @@ const services = [
     rating: "4.9",
     tag: "Popular",
     image: capture2, // couple laughing in red saree & black shirt
-    link: "/services"
+    link: "/packages"
   },
   {
     id: 2,
@@ -38,7 +38,7 @@ const services = [
     rating: "4.8",
     tag: "Romantic",
     image: capture3, // golden hour nose-to-nose couple
-    link: "/services"
+    link: "/packages"
   },
   {
     id: 3,
@@ -47,7 +47,7 @@ const services = [
     rating: "5.0",
     tag: "Festive",
     image: capture4, // close up bride smiling with flowers
-    link: "/services"
+    link: "/packages"
   },
   {
     id: 4,
@@ -56,7 +56,7 @@ const services = [
     rating: "4.9",
     tag: "Cinematic",
     image: capture1, // close up bride adjusting earring
-    link: "/services"
+    link: "/packages"
   },
   {
     id: 5,
@@ -65,7 +65,7 @@ const services = [
     rating: "4.9",
     tag: "Epic",
     image: capture5, // couple dipping in white clothing
-    link: "/services"
+    link: "/packages"
   },
   {
     id: 6,
@@ -74,7 +74,7 @@ const services = [
     rating: "5.0",
     tag: "Memories",
     image: capture6, // collage of photos/portraits
-    link: "/services"
+    link: "/packages"
   },
   {
     id: 7,

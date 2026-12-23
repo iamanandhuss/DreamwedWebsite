@@ -1,7 +1,6 @@
 User-agent: *
 Allow: /
 Allow: /about
-Allow: /services
 Allow: /packages
 Allow: /trivandrum-offer
 Allow: /blog

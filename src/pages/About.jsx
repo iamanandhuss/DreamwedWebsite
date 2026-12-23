@@ -88,7 +88,7 @@ const About = () => {
         <div className="container text-center">
           <h2 className="text-[42px] md:text-[64px] font-normal tracking-tight mb-8">Ready to tell your story?</h2>
           <div className="flex flex-col sm:flex-row justify-center gap-6">
-            <Button to="/services" variant="primary">Explore Services</Button>
+            <Button to="/packages" variant="primary">Explore Packages</Button>
             <Button to="/contact" variant="outline">Say Hello</Button>
           </div>
         </div>
