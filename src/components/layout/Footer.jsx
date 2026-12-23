@@ -70,7 +70,7 @@ const Footer = () => {
                   { name: "About", path: "/about" },
                   { name: "Services", path: "/services" },
                   { name: "Packages", path: "/packages" },
-                  { name: "Album", path: "/album" }
+                  { name: "Gallery", path: "/gallery" }
                 ].map((item) => (
                   <Link
                     key={item.name}
