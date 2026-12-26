@@ -14,14 +14,15 @@ const weddingPlans = [
     shareId: "pkgWeddingBasicCard",
     title: "Wedding Photography",
     price: "₹44,999",
-    tag: "+ SPECIAL LIMITED TIME OFFER",
+    tag: "+ FREE SAVE THE DATE (PHOTO ONLY)",
     modalTag: "Essential",
     subtitle: "ESSENTIAL SINGLE-SIDE",
-    preweddingOffer: "FREE PRE-WEDDING PHOTO (WORTH ₹12,000)",
-    desc: "Our highly sought-after single-side coverage package. Designed to capture every detail of your celebrations with elite creative precision and beautiful physical heirlooms.",
+    preweddingOffer: "FREE SAVE THE DATE PHOTOGRAPHY ONLY (NO VIDEO — WORTH ₹12,000)",
+    desc: "Our highly sought-after single-side coverage package. Includes Free Save the Date Photography Only (no video), wedding & reception coverage, and heirloom deliverables.",
     setup: "1 Photographer + 1 Videographer",
     images: ["/uploaded_bride_yellow.jpg", "/athulraj.jpg", "/anandha_lekshmi.jpg"],
     features: [
+      "Save the Date Photography Only (No Video) — FREE",
       "Wedding Reception Photography",
       "Wedding Reception Videography",
       "Wedding Day Photography",
@@ -376,13 +377,14 @@ const Services = () => {
     if (!plan) return "https://wa.me/919995412955";
     const origin = typeof window !== "undefined" && window.location ? window.location.origin : "https://dreamwedstories.co.in";
     const shareUrl = `${origin}/packages?pkg=${plan.shareId || ""}`;
-    const message = `Hello Dreamwed Stories! 👋\n\n` +
+    const message = `Hello Dreamwed Stories!\n\n` +
                     `I would like to book the following package:\n` +
-                    `📸 *${plan.title}*\n` +
-                    `💰 *Price:* ${plan.price}\n` +
-                    (plan.subtitle ? `📋 *Coverage:* ${plan.subtitle}\n` : '') +
-                    (plan.features && plan.features.length ? `✨ *Key Features:* ${plan.features.slice(0, 3).join(', ')}\n` : '') +
-                    `🔗 *Package Link:* ${shareUrl}\n\n` +
+                    `*${plan.title}*\n` +
+                    `*Price:* ${plan.price}\n` +
+                    (plan.subtitle ? `*Coverage:* ${plan.subtitle}\n` : '') +
+                    (plan.preweddingOffer ? `*Special Offer:* ${plan.preweddingOffer}\n` : '') +
+                    (plan.features && plan.features.length ? `*Key Features:* ${plan.features.slice(0, 4).join(', ')}\n` : '') +
+                    `*Package Link:* ${shareUrl}\n\n` +
                     `Please check availability for my wedding date and let me know the booking steps!`;
     return `https://wa.me/919995412955?text=${encodeURIComponent(message)}`;
   };
@@ -463,12 +465,12 @@ const Services = () => {
               <span className="inline-flex items-center gap-1.5 bg-[#1e3f20]/5 border border-[#1e3f20]/15 px-3 py-1.5 rounded-full text-[10px] font-medium text-[#1e3f20]">
                 <span className="text-[#1e3f20] font-bold">Total Value:</span>
                 <span className="font-semibold text-zinc-800">
-                  {plan.shareId === "pkgWeddingBasicCard" ? "₹71,998" : 
+                  {plan.shareId === "pkgWeddingBasicCard" ? "₹76,998" : 
                    plan.shareId === "pkgWeddingPreCard" ? "₹74,998" : "₹1,24,998"}
                 </span>
                 <span className="text-zinc-300">|</span>
                 <span className="text-[#9b1c1c] font-bold">
-                  {plan.shareId === "pkgWeddingBasicCard" ? "Save 44%" : 
+                  {plan.shareId === "pkgWeddingBasicCard" ? "Save 42%" : 
                    plan.shareId === "pkgWeddingPreCard" ? "Save 27%" : "Save 12%"}
                 </span>
               </span>
@@ -844,6 +846,23 @@ const Services = () => {
                       </div>
                     </div>
 
+                    {/* Immediately visible Offer Bonus Highlight (above scroll!) */}
+                    {plan.preweddingOffer && (
+                      <div className="bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-left">
+                        <div className="w-7 h-7 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
+                          <Gift size={14} />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-red-600 text-[9px] font-black uppercase tracking-widest leading-tight">
+                            Included Offer Bonus
+                          </span>
+                          <span className="text-zinc-900 text-[11px] font-bold leading-snug block">
+                            {plan.preweddingOffer}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Symbolic Animated Scroll Arrow for Mobile */}
                     <div className="md:hidden flex justify-center pt-2 select-none pointer-events-none">
                       <motion.div
@@ -862,6 +881,40 @@ const Services = () => {
                   {/* Main Scroll Stream (Checklist) */}
                   <div className="flex-grow md:overflow-y-auto pr-2 space-y-5 md:scrollbar-thin relative min-h-0 overflow-visible h-auto">
                     
+                    {/* Complete inclusions list FIRST so customers see all items immediately */}
+                    <div className="space-y-3 relative">
+                      <span className="text-[10px] text-zinc-800 tracking-wider uppercase font-bold block select-none">
+                        All Included Items ({plan.features ? plan.features.length : 0} Items):
+                      </span>
+                      <div className="space-y-2">
+                        {plan.features && plan.features.map((item, index) => {
+                          const lower = item.toLowerCase();
+                          const isHighlight = lower.includes("save the date") || lower.includes("100-pages") || lower.includes("free");
+                          return (
+                            <div
+                              key={index}
+                              className={`flex items-start gap-2.5 text-xs leading-snug ${
+                                isHighlight
+                                  ? "font-bold text-[#9b1c1c] bg-red-50/70 border border-red-200/70 rounded-xl px-3 py-2"
+                                  : "text-zinc-600 font-light px-1"
+                              }`}
+                            >
+                              <span
+                                className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                                  isHighlight ? "bg-red-100 text-[#9b1c1c]" : "bg-[#1e3f20]/10 text-[#1e3f20]"
+                                }`}
+                              >
+                                <Check size={9} strokeWidth={3} />
+                              </span>
+                              {item}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="w-full h-px bg-zinc-100" />
+
                     {/* Short intro bio */}
                     <p className="text-zinc-500 font-light text-xs leading-relaxed select-none">
                       {plan.desc}
@@ -929,7 +982,11 @@ const Services = () => {
                             <span className="font-semibold text-zinc-800">₹19,999</span>
                           </div>
                           <div className="flex justify-between text-[#1e3f20] font-medium">
-                            <span>Complimentary Pre-Wedding Shoot</span>
+                            <span>
+                              {plan.shareId === "pkgWeddingBasicCard"
+                                ? "Complimentary Save the Date (Photo Only)"
+                                : "Complimentary Pre-Wedding Shoot"}
+                            </span>
                             <span className="font-semibold">
                               {plan.shareId === "pkgWeddingBasicCard" ? "Worth ₹12,000" : "Worth ₹15,000"}
                             </span>
@@ -950,7 +1007,7 @@ const Services = () => {
                           <div className="flex justify-between text-zinc-800 font-medium">
                             <span>Total Standalone Value</span>
                             <span className="font-bold">
-                              {plan.shareId === "pkgWeddingBasicCard" ? "₹71,998" :
+                              {plan.shareId === "pkgWeddingBasicCard" ? "₹76,998" :
                                plan.shareId === "pkgWeddingPreCard" ? "₹74,998" : "₹1,29,998"}
                             </span>
                           </div>
@@ -960,8 +1017,8 @@ const Services = () => {
                           </div>
                         </div>
                         <div className="bg-[#1e3f20]/5 border border-[#1e3f20]/15 px-3 py-1.5 rounded-xl text-center text-[10px] text-[#1e3f20] font-bold uppercase tracking-wider mt-2">
-                          🎉 INSTANT SAVINGS OF {
-                            plan.shareId === "pkgWeddingBasicCard" ? "₹31,999 (44% OFF)" :
+                          INSTANT SAVINGS OF {
+                            plan.shareId === "pkgWeddingBasicCard" ? "₹31,999 (42% OFF)" :
                             plan.shareId === "pkgWeddingPreCard" ? "₹19,999 (27% OFF)" :
                             "₹19,998 (15% OFF)"
                           }!
@@ -969,56 +1026,7 @@ const Services = () => {
                       </div>
                     )}
 
-                    {/* Bonus highlight box */}
-                    {plan.preweddingOffer && (
-                      <div className="bg-red-50 border-2 border-red-200 p-4 rounded-2xl flex items-start gap-3 animate-pulse shadow-[0_0_15px_rgba(239,68,68,0.08)] select-none">
-                        <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
-                          <Gift size={16} />
-                        </div>
-                        <div className="text-left">
-                          <span className="block text-red-600 text-xs font-black uppercase tracking-widest flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
-                            Special Inclusions
-                          </span>
-                          <span className="text-zinc-800 text-xs font-bold leading-snug block mt-0.5">
-                            {plan.preweddingOffer} is fully included in this offer.
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="w-full h-px bg-zinc-100" />
-
-                    {/* Complete inclusions list */}
-                    <div className="space-y-3.5 relative">
-                      <span className="text-[10px] text-zinc-800 tracking-wider uppercase font-bold block select-none">
-                        Complete Deliverables (Scroll for all {plan.features ? plan.features.length : 0} items 👇):
-                      </span>
-                      <div className="space-y-3">
-                        {plan.features && plan.features.map((item, index) => {
-                          const isAlbumHighlight = item.toLowerCase().includes("100-pages");
-                          return (
-                            <div
-                              key={index}
-                              className={`flex items-start gap-3 text-xs leading-relaxed ${
-                                isAlbumHighlight ? "font-semibold text-[#8c6a23]" : "text-zinc-600 font-light"
-                              }`}
-                            >
-                              <span
-                                className={`w-4.5 h-4.5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                                  isAlbumHighlight ? "bg-[#b4975a]/20 text-[#8c6a23]" : "bg-[#1e3f20]/10 text-[#1e3f20]"
-                                }`}
-                              >
-                                <Check size={10} strokeWidth={3} />
-                              </span>
-                              {item}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="h-4" />
+                    <div className="h-2" />
                   </div>
 
                   <div className="w-full h-px bg-zinc-100 select-none" />

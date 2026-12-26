@@ -89,8 +89,8 @@ app.get('/packages.html', (req, res) => {
       let image = "https://dreamwedstories.co.in/images/package2_cover.jpg";
       
       if (pkgId === 'pkgWeddingBasicCard') {
-        title = "Wedding Photography Package - ₹39,999 | Dreamwed Stories";
-        desc = "1 Photographer + 1 Videographer. Wedding & Reception Coverage. Inclusions: 80-Pages Premium Layflat Album, HD Highlights Film, 2 Wall Frames. Pay only ₹5,000 to book.";
+        title = "Wedding Photography Package - ₹44,999 | Dreamwed Stories";
+        desc = "1 Photographer + 1 Videographer. Wedding & Reception Coverage + FREE Save the Date Photography Only (No Video). 70-Pages Premium Album, HD Highlights Film, 2 Wall Frames.";
         image = "https://dreamwedstories.co.in/images/DSC00315-min.jpg";
       } else if (pkgId === 'pkgWeddingPreCard') {
         title = "Wedding & Pre-Wedding Package - ₹54,999 | Dreamwed Stories";

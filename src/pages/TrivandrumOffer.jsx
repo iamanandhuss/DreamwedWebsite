@@ -121,11 +121,12 @@ const TrivandrumOffer = () => {
       subtitle: "Essential Single-Side",
       regularPrice: "60,000",
       offerPrice: "44,999",
-      bonus: "SPECIAL LIMITED TIME OFFER",
-      bonusDesc: "Save ₹15,001! Essential single-side coverage at an unbeatable price.",
+      bonus: "FREE SAVE THE DATE (PHOTO ONLY)",
+      bonusDesc: "Save ₹15,001! Essential single-side coverage + Free Save the Date Photography Only (No Video, worth ₹12,000).",
       images: ["/uploaded_bride_39k_1.jpg", "/uploaded_bride_39k_2.jpg", "/uploaded_bride_39k_3.jpg", "/uploaded_bride_39k_4.jpg"],
       imagePositions: ["center 30%", "center 35%", "center 28%", "center 28%"],
       details: [
+        "Save the Date Photography Only (No Video) — FREE",
         "Wedding Reception Photography",
         "Wedding Reception Videography",
         "Wedding Day Photography",
@@ -141,7 +142,7 @@ const TrivandrumOffer = () => {
         "2 Wall Frames",
         "Edited Photos & High-speed Pendrive"
       ],
-      description: "Our highly sought-after single-side coverage package. Designed to capture every detail of your celebrations with elite creative precision and beautiful physical heirlooms."
+      description: "Our highly sought-after single-side coverage package. Includes Free Save the Date Photography Only (no video), wedding & reception coverage, and heirloom deliverables."
     },
     {
       id: 2,
@@ -2248,6 +2249,23 @@ const TrivandrumOffer = () => {
                       </div>
                     </div>
 
+                    {/* Immediately visible bonus banner for Essential & Pre-Wedding packages */}
+                    {pack.shareId === "pkgWeddingBasicCard" && (
+                      <div className="bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-left">
+                        <div className="w-7 h-7 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
+                          <Gift size={14} />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-red-600 text-[9px] font-black uppercase tracking-widest leading-tight">
+                            Included Offer Bonus
+                          </span>
+                          <span className="text-zinc-900 text-[11px] font-bold leading-snug block">
+                            FREE SAVE THE DATE PHOTOGRAPHY ONLY (NO VIDEO — WORTH ₹12,000)
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Symbolic Animated Scroll Arrow for Mobile */}
                     <div className="md:hidden flex justify-center pt-2 select-none pointer-events-none">
                       <motion.div
@@ -2266,6 +2284,34 @@ const TrivandrumOffer = () => {
                   {/* Main Scroll Stream (Checklist + Integrated Add-ons) */}
                   <div className="flex-1 md:overflow-y-auto pr-2 space-y-6 md:scrollbar-thin relative min-h-0 overflow-visible h-auto">
                     
+                    {/* What's Included list FIRST so customers see all items immediately */}
+                    <div className="space-y-3 pt-1">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-900 select-none">
+                        <span>All Included Items ({pack.details ? pack.details.length : 0} Items):</span>
+                      </div>
+                      <ul className="grid grid-cols-1 gap-2">
+                        {pack.details && pack.details.map((item, index) => {
+                          const lower = item.toLowerCase();
+                          const isHighlight = lower.includes("save the date") || lower.includes("100-pages") || lower.includes("free");
+                          return (
+                            <li
+                              key={index}
+                              className={`flex gap-2.5 items-start text-xs transition-colors ${
+                                isHighlight
+                                  ? "font-bold text-[#9b1c1c] bg-red-50/70 border border-red-200/70 rounded-xl px-3 py-2"
+                                  : "text-zinc-600 hover:text-zinc-900 px-1"
+                              }`}
+                            >
+                              <CheckCircle size={14} className={`${isHighlight ? "text-[#9b1c1c]" : "text-[#1e3f20]"} shrink-0 mt-0.5`} />
+                              <span>{item}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    <div className="w-full h-px bg-zinc-100" />
+
                     {/* Short intro bio */}
                     <p className="text-zinc-500 font-light text-xs leading-relaxed select-none">
                       {pack.description}
@@ -2333,7 +2379,11 @@ const TrivandrumOffer = () => {
                             <span className="font-semibold text-zinc-800">₹19,999</span>
                           </div>
                           <div className="flex justify-between text-[#1e3f20] font-medium">
-                            <span>Complimentary Pre-Wedding Shoot</span>
+                            <span>
+                              {pack.shareId === "pkgWeddingBasicCard"
+                                ? "Complimentary Save the Date (Photo Only)"
+                                : "Complimentary Pre-Wedding Shoot"}
+                            </span>
                             <span className="font-semibold">
                               {pack.shareId === "pkgWeddingBasicCard" ? "Worth ₹12,000" : "Worth ₹15,000"}
                             </span>
@@ -2354,7 +2404,7 @@ const TrivandrumOffer = () => {
                           <div className="flex justify-between text-zinc-800 font-medium">
                             <span>Total Standalone Value</span>
                             <span className="font-bold">
-                              {pack.shareId === "pkgWeddingBasicCard" ? "₹71,998" :
+                              {pack.shareId === "pkgWeddingBasicCard" ? "₹76,998" :
                                pack.shareId === "pkgWeddingPreCard" ? "₹74,998" : "₹1,29,998"}
                             </span>
                           </div>
@@ -2364,8 +2414,8 @@ const TrivandrumOffer = () => {
                           </div>
                         </div>
                         <div className="bg-[#1e3f20]/5 border border-[#1e3f20]/15 px-3 py-1.5 rounded-xl text-center text-[10px] text-[#1e3f20] font-bold uppercase tracking-wider mt-2">
-                          🎉 INSTANT SAVINGS OF {
-                            pack.shareId === "pkgWeddingBasicCard" ? "₹31,999 (44% OFF)" :
+                          INSTANT SAVINGS OF {
+                            pack.shareId === "pkgWeddingBasicCard" ? "₹31,999 (42% OFF)" :
                             pack.shareId === "pkgWeddingPreCard" ? "₹19,999 (27% OFF)" :
                             "₹19,998 (15% OFF)"
                           }!
@@ -2375,46 +2425,20 @@ const TrivandrumOffer = () => {
 
                     {/* Bonus highlight box */}
                     {hasPrewed && (
-                      <div className="bg-red-50 border-2 border-red-200 p-4 rounded-2xl flex items-start gap-3 animate-pulse shadow-[0_0_15px_rgba(239,68,68,0.08)]">
+                      <div className="bg-red-50 border border-red-200 p-4 rounded-2xl flex items-start gap-3">
                         <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
                           <Gift size={16} />
                         </div>
                         <div className="text-left">
                           <span className="block text-red-600 text-xs font-black uppercase tracking-widest flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
-                            Free Pre-Wedding Shoot
+                            Free Pre-Wedding Shoot (Photo + Video)
                           </span>
                           <span className="text-zinc-800 text-xs font-bold leading-snug block mt-0.5">
-                            Free Pre-Wedding (Save the date photography) is included with this package.
+                            Free Pre-Wedding (Save the date photo + video) is included with this package.
                           </span>
                         </div>
                       </div>
                     )}
-
-                    {/* What's Included list */}
-                    <div className="space-y-4 pt-1">
-                      <div className="flex items-center gap-2 text-sm font-bold text-zinc-900 select-none">
-                        <span>🎁 What's Included ({pack.details ? pack.details.length : 0} Inclusions):</span>
-                      </div>
-                      <ul className="grid grid-cols-1 gap-2.5">
-                        {pack.details && pack.details.map((item, index) => {
-                          const isAlbumHighlight = item.toLowerCase().includes("100-pages");
-                          return (
-                            <li
-                              key={index}
-                              className={`flex gap-2.5 items-start text-xs transition-colors ${
-                                isAlbumHighlight
-                                  ? "font-semibold text-[#8c6a23] bg-amber-50/70 border border-amber-200/70 rounded-xl px-2.5 py-1.5"
-                                  : "text-zinc-600 hover:text-zinc-900"
-                              }`}
-                            >
-                              <CheckCircle size={15} className={`${isAlbumHighlight ? "text-[#b4975a]" : "text-[#1e3f20]"} shrink-0 mt-0.5`} />
-                              <span>{item}</span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
 
                     <div className="w-full h-px bg-zinc-100" />
 
