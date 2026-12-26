@@ -48,7 +48,8 @@ const {
   deleteGallery,
   syncGalleryDrivePhotos,
   saveGallerySelections,
-  recordGalleryViewer
+  recordGalleryViewer,
+  getSupabaseStatus
 } = require('./bot/database');
 const { startReminderScheduler } = require('./bot/reminders');
 
@@ -222,7 +223,11 @@ if (fs.existsSync(websiteDist)) {
 
 // Health check / warm-up ping endpoint
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    supabase: getSupabaseStatus()
+  });
 });
 
 // Debug endpoint to inspect database on live server
@@ -1323,13 +1328,15 @@ app.get('/api/public/galleries/:id', (req, res) => {
 });
 
 // POST Save Client Heart Selections with User Attribution
-app.post('/api/public/galleries/:id/selections', (req, res) => {
+app.post('/api/public/galleries/:id/selections', async (req, res) => {
   try {
     const { selectedPhotoIds, selectionsDetail } = req.body;
-    const updated = saveGallerySelections(req.params.id, selectedPhotoIds, selectionsDetail);
-    if (!updated) return res.status(404).json({ error: 'Gallery not found' });
+    const result = await saveGallerySelections(req.params.id, selectedPhotoIds, selectionsDetail);
+    if (!result || !result.gallery) return res.status(404).json({ error: 'Gallery not found' });
+    const { gallery: updated, persistedToCloud } = result;
     res.json({ 
-      success: true, 
+      success: true,
+      persistedToCloud: Boolean(persistedToCloud),
       count: (updated.selectedPhotoIds || []).length, 
       selectedPhotoIds: updated.selectedPhotoIds,
       selectionsDetail: updated.selectionsDetail || []

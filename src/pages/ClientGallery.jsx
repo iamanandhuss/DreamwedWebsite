@@ -314,8 +314,15 @@ const ClientGallery = () => {
             if (isMounted) {
               setGallery(galData);
               setMeta(galData);
-              setSelectedPhotoIds(new Set(galData.selectedPhotoIds || []));
-              setSelectionsDetail(galData.selectionsDetail || []);
+              const targetKey = galData.id || id;
+              const serverIds = Array.isArray(galData.selectedPhotoIds) ? galData.selectedPhotoIds : [];
+              const serverDetail = Array.isArray(galData.selectionsDetail) ? galData.selectionsDetail : [];
+              const reconciled = reconcileSelectionsWithLocal(targetKey, serverIds, serverDetail);
+              setSelectedPhotoIds(new Set(reconciled.ids));
+              setSelectionsDetail(reconciled.detail);
+              if (reconciled.needsResync) {
+                syncSelectionsToBackend(new Set(reconciled.ids), reconciled.detail, targetKey);
+              }
               if (galData.storyData) {
                 setStoryData(galData.storyData);
               } else if (galData.photos && galData.photos.length > 0) {
@@ -636,8 +643,15 @@ const ClientGallery = () => {
         const galData = await res.json();
         setGallery(galData);
         setMeta(galData);
-        setSelectedPhotoIds(new Set(galData.selectedPhotoIds || []));
-        setSelectionsDetail(galData.selectionsDetail || []);
+        const targetKeyForSel = galData.id || id;
+        const serverIds = Array.isArray(galData.selectedPhotoIds) ? galData.selectedPhotoIds : [];
+        const serverDetail = Array.isArray(galData.selectionsDetail) ? galData.selectionsDetail : [];
+        const reconciled = reconcileSelectionsWithLocal(targetKeyForSel, serverIds, serverDetail);
+        setSelectedPhotoIds(new Set(reconciled.ids));
+        setSelectionsDetail(reconciled.detail);
+        if (reconciled.needsResync) {
+          syncSelectionsToBackend(new Set(reconciled.ids), reconciled.detail, targetKeyForSel);
+        }
         
         if (galData.storyData) {
           setStoryData(galData.storyData);
@@ -703,14 +717,59 @@ const ClientGallery = () => {
     setPasscode("");
   };
 
-  // 3. Selection sync
-  const syncSelectionsToBackend = (newIdsSet, newDetailList) => {
+  // 3. Selection sync (dedicated localStorage backup + backend cloud sync)
+  const getLocalSelectionsKey = (galId) => `dreamwed_selections_${galId}`;
+
+  const readLocalSelections = (galId) => {
+    if (!galId) return null;
+    try {
+      const raw = safeStorage.getItem(getLocalSelectionsKey(galId));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.selectedPhotoIds)) {
+        return {
+          ids: parsed.selectedPhotoIds,
+          detail: Array.isArray(parsed.selectionsDetail) ? parsed.selectionsDetail : []
+        };
+      }
+    } catch (e) {}
+    return null;
+  };
+
+  const writeLocalSelections = (galId, idsArray, detailArray) => {
+    if (!galId) return;
+    try {
+      safeStorage.setItem(getLocalSelectionsKey(galId), JSON.stringify({
+        selectedPhotoIds: idsArray,
+        selectionsDetail: detailArray,
+        updatedAt: new Date().toISOString()
+      }));
+    } catch (e) {}
+  };
+
+  const reconcileSelectionsWithLocal = (galId, serverIds, serverDetail) => {
+    const cleanServerIds = Array.isArray(serverIds) ? serverIds : [];
+    const cleanServerDetail = Array.isArray(serverDetail) ? serverDetail : [];
+    if (cleanServerIds.length > 0 || cleanServerDetail.length > 0) {
+      writeLocalSelections(galId, cleanServerIds, cleanServerDetail);
+      return { ids: cleanServerIds, detail: cleanServerDetail, needsResync: false };
+    }
+    const local = readLocalSelections(galId);
+    if (local && (local.ids.length > 0 || local.detail.length > 0)) {
+      return { ids: local.ids, detail: local.detail, needsResync: true };
+    }
+    return { ids: [], detail: [], needsResync: false };
+  };
+
+  const syncSelectionsToBackend = (newIdsSet, newDetailList, explicitTargetId = null) => {
     setSaveStatus("saving");
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
+    const selectedArray = Array.from(newIdsSet);
+    const targetId = explicitTargetId || gallery?.id || id;
+    writeLocalSelections(targetId, selectedArray, newDetailList);
+
     syncTimeoutRef.current = setTimeout(async () => {
-      const selectedArray = Array.from(newIdsSet);
-      
       try {
         const localGals = JSON.parse(safeStorage.getItem("dreamwed_galleries") || "[]");
         const updated = localGals.map(g => {
@@ -727,21 +786,29 @@ const ClientGallery = () => {
       } catch (e) {}
 
       try {
-        const targetId = gallery?.id || id;
-        if (targetId) {
-          await fetch(`${API_BASE}/api/public/galleries/${targetId}/selections`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 
-              selectedPhotoIds: selectedArray,
-              selectionsDetail: newDetailList
-            })
-          });
+        if (!targetId) {
+          setSaveStatus("error");
+          return;
         }
-        setSaveStatus("saved");
-        setTimeout(() => setSaveStatus(""), 3000);
+        const res = await fetch(`${API_BASE}/api/public/galleries/${targetId}/selections`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ 
+            selectedPhotoIds: selectedArray,
+            selectionsDetail: newDetailList
+          })
+        });
+        if (!res.ok) {
+          setSaveStatus("error");
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        setSaveStatus(data && data.persistedToCloud === false ? "local" : "saved");
+        if (data && data.persistedToCloud !== false) {
+          setTimeout(() => setSaveStatus(""), 3000);
+        }
       } catch (e) {
-        setSaveStatus("");
+        setSaveStatus("error");
       }
     }, 600);
   };
@@ -2237,6 +2304,21 @@ const ClientGallery = () => {
             <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider pl-2 border-l border-zinc-800 flex items-center gap-1 shrink-0">
               <Check size={11} /> Saved
             </span>
+          )}
+          {saveStatus === "local" && (
+            <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider pl-2 border-l border-zinc-800 flex items-center gap-1 shrink-0" title="Saved on server disk & browser (connect Supabase for permanent backup)">
+              <Check size={11} /> Synced
+            </span>
+          )}
+          {saveStatus === "error" && (
+            <button
+              type="button"
+              onClick={() => syncSelectionsToBackend(selectedPhotoIds, selectionsDetail)}
+              className="text-[10px] text-red-400 hover:text-red-300 font-bold uppercase tracking-wider pl-2 border-l border-zinc-800 flex items-center gap-1 shrink-0 cursor-pointer"
+              title="Tap to retry saving your selections"
+            >
+              <RefreshCw size={11} /> Retry Save
+            </button>
           )}
         </div>
       )}

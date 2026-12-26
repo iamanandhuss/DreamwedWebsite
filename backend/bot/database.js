@@ -2,37 +2,124 @@ const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
 
-const DB_PATH = path.join(__dirname, '../dreamwed_bot_db.json');
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '../dreamwed_bot_db.json');
 
-const SUPABASE_URL = 'https://iuiezdaeqtvlljymudra.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1aWV6ZGFlcXR2bGxqeW11ZHJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAxNDQ3MDYsImV4cCI6MjA5NTcyMDcwNn0.9paDnEe2HjUayK8jCG4w2jOoOeXOdwJipySqs0cQIFM';
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '').trim();
+
+const supabaseStatus = {
+  configured: Boolean(SUPABASE_URL && SUPABASE_KEY),
+  connected: false,
+  lastGallerySync: null,
+  lastError: null
+};
+
+function isSupabaseConfigured() {
+  return Boolean(SUPABASE_URL && SUPABASE_KEY);
+}
+
+function getSupabaseHeaders(extra = {}) {
+  return {
+    'apikey': SUPABASE_KEY,
+    'Authorization': `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    ...extra
+  };
+}
+
+function getSupabaseStatus() {
+  return { ...supabaseStatus };
+}
 
 async function syncToSupabase(table, record, method = 'POST', matchColumn = 'id', matchValue = null) {
+  if (!isSupabaseConfigured()) return null;
   try {
     const url = method === 'POST' 
       ? `${SUPABASE_URL}/rest/v1/${table}`
-      : `${SUPABASE_URL}/rest/v1/${table}?${matchColumn}=eq.${matchValue}`;
+      : `${SUPABASE_URL}/rest/v1/${table}?${matchColumn}=eq.${encodeURIComponent(matchValue)}`;
       
-    const headers = {
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      'Prefer': 'return=representation'
-    };
+    const headers = getSupabaseHeaders({ 'Prefer': 'return=representation' });
 
     let res;
     if (method === 'POST') {
-      res = await axios.post(url, record, { headers });
+      res = await axios.post(url, record, { headers, timeout: 8000 });
     } else if (method === 'PATCH' || method === 'PUT') {
-      res = await axios.patch(url, record, { headers });
+      res = await axios.patch(url, record, { headers, timeout: 8000 });
     } else if (method === 'DELETE') {
-      res = await axios.delete(url, { headers });
+      res = await axios.delete(url, { headers, timeout: 8000 });
     }
+    supabaseStatus.connected = true;
+    supabaseStatus.lastError = null;
     console.log(`[SUPABASE SYNC] Successfully synced ${method} to ${table}`);
     return res ? res.data : null;
   } catch (err) {
-    console.warn(`[SUPABASE SYNC WARNING] Failed to sync ${method} to ${table}:`, err.response ? err.response.data : err.message);
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    supabaseStatus.lastError = msg;
+    console.warn(`[SUPABASE SYNC WARNING] Failed to sync ${method} to ${table}:`, msg);
     return null;
+  }
+}
+
+async function upsertGalleryStateToSupabase(gallery) {
+  if (!isSupabaseConfigured() || !gallery || !gallery.id) return false;
+  try {
+    const payload = {
+      gallery_id: gallery.id,
+      selected_photo_ids: Array.isArray(gallery.selectedPhotoIds) ? gallery.selectedPhotoIds : [],
+      selections_detail: Array.isArray(gallery.selectionsDetail) ? gallery.selectionsDetail : [],
+      viewers: Array.isArray(gallery.viewers) ? gallery.viewers : [],
+      updated_at: new Date().toISOString()
+    };
+    const url = `${SUPABASE_URL}/rest/v1/gallery_selections?on_conflict=gallery_id`;
+    const headers = getSupabaseHeaders({
+      'Prefer': 'resolution=merge-duplicates,return=representation'
+    });
+    await axios.post(url, payload, { headers, timeout: 8000 });
+    supabaseStatus.connected = true;
+    supabaseStatus.lastGallerySync = payload.updated_at;
+    supabaseStatus.lastError = null;
+    console.log(`[SUPABASE SYNC] Saved gallery_selections for ${gallery.id} (${payload.selected_photo_ids.length} selected)`);
+    return true;
+  } catch (err) {
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    supabaseStatus.lastError = msg;
+    console.warn(`[SUPABASE SYNC WARNING] Failed to upsert gallery_selections for ${gallery.id}:`, msg);
+    return false;
+  }
+}
+
+async function restoreGallerySelectionsFromSupabase() {
+  if (!isSupabaseConfigured()) {
+    console.warn('[SUPABASE SYNC] SUPABASE_URL / SUPABASE_KEY not set — gallery selections will only persist to local disk.');
+    return;
+  }
+  try {
+    const res = await axios.get(`${SUPABASE_URL}/rest/v1/gallery_selections?select=*`, {
+      headers: getSupabaseHeaders(),
+      timeout: 8000
+    });
+    if (res && Array.isArray(res.data)) {
+      let restored = 0;
+      for (const row of res.data) {
+        const g = (data.galleries || []).find(item => item.id === row.gallery_id);
+        if (g) {
+          if (Array.isArray(row.selected_photo_ids)) g.selectedPhotoIds = row.selected_photo_ids;
+          if (Array.isArray(row.selections_detail)) g.selectionsDetail = row.selections_detail;
+          if (Array.isArray(row.viewers)) g.viewers = row.viewers;
+          if (row.updated_at) g.updated_at = row.updated_at;
+          restored++;
+        }
+      }
+      supabaseStatus.connected = true;
+      supabaseStatus.lastGallerySync = new Date().toISOString();
+      supabaseStatus.lastError = null;
+      console.log(`[SUPABASE SYNC] Restored gallery_selections for ${restored} gallery(ies).`);
+    }
+  } catch (err) {
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    supabaseStatus.connected = false;
+    supabaseStatus.lastError = msg;
+    console.warn('[SUPABASE SYNC WARNING] Failed to restore gallery_selections from Supabase:', msg);
   }
 }
 
@@ -247,43 +334,44 @@ async function initDB() {
     reelCharge: 500
   };
 
-  // Async load initial states from Supabase if online
-  try {
-    const headers = {
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`
-    };
+  // Async load initial states from Supabase if configured
+  if (isSupabaseConfigured()) {
+    try {
+      const headers = getSupabaseHeaders();
 
-    console.log('[SUPABASE SYNC] Restoring database states from Supabase...');
-    const [bookingsRes, projectsRes, profilesRes] = await Promise.all([
-      axios.get(`${SUPABASE_URL}/rest/v1/bookings`, { headers, timeout: 5000 }).catch(() => null),
-      axios.get(`${SUPABASE_URL}/rest/v1/projects`, { headers, timeout: 5000 }).catch(() => null),
-      axios.get(`${SUPABASE_URL}/rest/v1/profiles`, { headers, timeout: 5000 }).catch(() => null)
-    ]);
+      console.log('[SUPABASE SYNC] Restoring database states from Supabase...');
+      const [bookingsRes, projectsRes, profilesRes] = await Promise.all([
+        axios.get(`${SUPABASE_URL}/rest/v1/bookings`, { headers, timeout: 8000 }).catch(() => null),
+        axios.get(`${SUPABASE_URL}/rest/v1/projects`, { headers, timeout: 8000 }).catch(() => null),
+        axios.get(`${SUPABASE_URL}/rest/v1/profiles`, { headers, timeout: 8000 }).catch(() => null)
+      ]);
 
-    if (bookingsRes && Array.isArray(bookingsRes.data) && bookingsRes.data.length > 0) {
-      data.bookings = bookingsRes.data;
-      console.log(`[SUPABASE SYNC] Restored ${data.bookings.length} bookings from Supabase.`);
-    } else {
-      console.log(`[SUPABASE SYNC] Keeping local bookings (count: ${data.bookings.length}).`);
+      if (bookingsRes && Array.isArray(bookingsRes.data) && bookingsRes.data.length > 0) {
+        data.bookings = bookingsRes.data;
+        console.log(`[SUPABASE SYNC] Restored ${data.bookings.length} bookings from Supabase.`);
+      } else {
+        console.log(`[SUPABASE SYNC] Keeping local bookings (count: ${data.bookings.length}).`);
+      }
+
+      if (projectsRes && Array.isArray(projectsRes.data) && projectsRes.data.length > 0) {
+        data.projects = projectsRes.data;
+        console.log(`[SUPABASE SYNC] Restored ${data.projects.length} projects from Supabase.`);
+      } else {
+        console.log(`[SUPABASE SYNC] Keeping local projects (count: ${data.projects.length}).`);
+      }
+
+      if (profilesRes && Array.isArray(profilesRes.data) && profilesRes.data.length > 0) {
+        data.customers = profilesRes.data;
+        console.log(`[SUPABASE SYNC] Restored ${data.customers.length} profiles from Supabase.`);
+      } else {
+        console.log(`[SUPABASE SYNC] Keeping local profiles (count: ${data.customers.length}).`);
+      }
+    } catch (err) {
+      console.warn('[SUPABASE SYNC WARNING] Failed to load data from Supabase, using local JSON cache:', err.message);
     }
-
-    if (projectsRes && Array.isArray(projectsRes.data) && projectsRes.data.length > 0) {
-      data.projects = projectsRes.data;
-      console.log(`[SUPABASE SYNC] Restored ${data.projects.length} projects from Supabase.`);
-    } else {
-      console.log(`[SUPABASE SYNC] Keeping local projects (count: ${data.projects.length}).`);
-    }
-
-    if (profilesRes && Array.isArray(profilesRes.data) && profilesRes.data.length > 0) {
-      data.customers = profilesRes.data;
-      console.log(`[SUPABASE SYNC] Restored ${data.customers.length} profiles from Supabase.`);
-    } else {
-      console.log(`[SUPABASE SYNC] Keeping local profiles (count: ${data.customers.length}).`);
-    }
-  } catch (err) {
-    console.warn('[SUPABASE SYNC WARNING] Failed to load data from Supabase, using local JSON cache:', err.message);
   }
+
+  await restoreGallerySelectionsFromSupabase();
   // Seed mock data only if the database is completely empty on startup
   if (data.bookings.length === 0 && data.projects.length === 0) {
     console.log('[DB INITIALIZE] Database empty on startup. Seeding default mock data...');
@@ -1010,7 +1098,7 @@ function deleteGallery(id) {
 
 function recordGalleryViewer(id, user) {
   data.galleries = data.galleries || [];
-  const gallery = data.galleries.find(g => g.id === id);
+  const gallery = getGallery(id);
   if (!gallery || !user || !user.name) return null;
 
   gallery.viewers = gallery.viewers || [];
@@ -1032,12 +1120,13 @@ function recordGalleryViewer(id, user) {
     });
   }
   saveToDisk();
+  upsertGalleryStateToSupabase(gallery).catch(() => null);
   return gallery;
 }
 
-function saveGallerySelections(id, selectedPhotoIds, selectionsDetail) {
+async function saveGallerySelections(id, selectedPhotoIds, selectionsDetail) {
   data.galleries = data.galleries || [];
-  const gallery = data.galleries.find(g => g.id === id);
+  const gallery = getGallery(id);
   if (!gallery) return null;
   
   if (Array.isArray(selectedPhotoIds)) {
@@ -1048,7 +1137,8 @@ function saveGallerySelections(id, selectedPhotoIds, selectionsDetail) {
   }
   gallery.updated_at = getDbDate();
   saveToDisk();
-  return gallery;
+  const persistedToCloud = await upsertGalleryStateToSupabase(gallery);
+  return { gallery, persistedToCloud };
 }
 
 const https = require('https');
@@ -1211,6 +1301,6 @@ module.exports = {
   getOfficeBudgets, saveOfficeBudget, deleteOfficeBudget,
   getOfficeInvoices, saveOfficeInvoice, deleteOfficeInvoice,
   getOfficeSettings, saveOfficeSettings,
-  getGalleries, getGallery, saveGallery, deleteGallery, syncGalleryDrivePhotos, saveGallerySelections, recordGalleryViewer
+  getGalleries, getGallery, saveGallery, deleteGallery, syncGalleryDrivePhotos, saveGallerySelections, recordGalleryViewer, getSupabaseStatus
 };
 
