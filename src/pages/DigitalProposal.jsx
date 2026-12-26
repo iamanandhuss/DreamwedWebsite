@@ -188,6 +188,8 @@ export const SREENIDHI_SAMPLE_PROPOSAL = {
     complimentary: [
       { tag: "GIFT", title: "2 x Premium Wall Frames (12x18 inches)", desc: "Silk matte wooden finish" },
       { tag: "GIFT", title: "2 x Cinematic Reels (Instagram-Ready)", desc: "Vertical reels format" },
+      { tag: "GIFT", title: "1 x Customized Photo Calendar", desc: "Personalized wedding keepsake calendar" },
+      { tag: "GIFT", title: "Digital Album (Online Flipbook)", desc: "Shareable online album link for family & friends" },
       { tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" }
     ]
   },
@@ -296,7 +298,11 @@ export default function DigitalProposal() {
     if (temp.includeReel !== false) {
       complimentaryList.push({ tag: "GIFT", title: "2 x Cinematic Reels (Instagram-Ready)", desc: "Vertical reels format" });
     }
-    complimentaryList.push({ tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" });
+    complimentaryList.push(
+      { tag: "GIFT", title: "1 x Customized Photo Calendar", desc: "Personalized wedding keepsake calendar" },
+      { tag: "GIFT", title: "Digital Album (Online Flipbook)", desc: "Shareable online album link for family & friends" },
+      { tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" }
+    );
 
     return {
       ...PARVATHY_SAMPLE_PROPOSAL,
@@ -1834,17 +1840,26 @@ export default function DigitalProposal() {
           </div>
 
           {/* Bottom Card: Investment Details Box */}
-          <div className="rounded-[20px] border border-[#D1A852]/60 bg-amber-50/40 p-6 sm:p-7 shadow-xs space-y-2">
+          <div className="rounded-[20px] border border-[#D1A852]/60 bg-amber-50/40 p-6 sm:p-7 shadow-xs space-y-2.5">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
+              <div className="flex-1 w-full">
                 <p className="text-[10.5px] font-mono tracking-widest text-[#8C6A23] uppercase font-bold">
                   INVESTMENT DETAILS
                 </p>
-                <p className="text-xs text-stone-600 mt-0.5">
-                  Package price (excludes travel & accommodation)
+                {editMode && (
+                  <input
+                    type="text"
+                    value={proposal.travelSummary ?? "Package price (excludes travel & accommodation)"}
+                    onChange={(e) => updateField("travelSummary", e.target.value)}
+                    placeholder="Package price (excludes travel & accommodation)"
+                    className="text-xs text-stone-700 bg-white border border-stone-300 rounded px-2 py-1 w-full mt-1 outline-none print:hidden"
+                  />
+                )}
+                <p className={`${editMode ? "hidden print:block" : "block"} text-xs text-stone-600 mt-0.5`}>
+                  {proposal.travelSummary || "Package price (excludes travel & accommodation)"}
                 </p>
               </div>
-              <div className="text-left sm:text-right">
+              <div className="text-left sm:text-right shrink-0">
                 <span className="text-[10px] font-mono tracking-wider uppercase text-stone-400 block">
                   TOTAL ESTIMATED VALUE
                 </span>
@@ -1865,9 +1880,61 @@ export default function DigitalProposal() {
                 </p>
               </div>
             </div>
-            <p className="text-[10px] italic text-stone-500 pt-2 border-t border-[#D1A852]/20">
-              * Note: Travel & accommodation charges for the crew are excluded and will be extra.
-            </p>
+
+            {/* Editable Travel & Accommodation Expense Row */}
+            <div className="pt-2.5 border-t border-[#D1A852]/25 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <span className="text-[10.5px] font-mono tracking-wider uppercase text-[#8C6A23] font-bold">
+                  Travel &amp; Accommodation Expense
+                </span>
+                {editMode ? (
+                  <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+                    <input
+                      type="text"
+                      value={proposal.travelExpense ?? "Excluded (Extra)"}
+                      onChange={(e) => updateField("travelExpense", e.target.value)}
+                      placeholder="e.g. ₹5,000 or Included"
+                      className="text-xs font-semibold text-stone-800 bg-white border border-stone-300 rounded px-2.5 py-1 w-44 outline-none"
+                    />
+                    {[
+                      { label: "Included", val: "Included", note: "Package price (includes travel & accommodation)", footer: "* Note: Travel & accommodation charges for the crew are included in this package." },
+                      { label: "Excluded", val: "Excluded (Extra)", note: "Package price (excludes travel & accommodation)", footer: "* Note: Travel & accommodation charges for the crew are excluded and will be extra." },
+                      { label: "₹3,000", val: "₹3,000", note: "Package price + travel & accommodation", footer: "* Note: Travel & accommodation charges for the crew: ₹3,000." },
+                      { label: "₹5,000", val: "₹5,000", note: "Package price + travel & accommodation", footer: "* Note: Travel & accommodation charges for the crew: ₹5,000." }
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          updateField("travelExpense", preset.val);
+                          updateField("travelSummary", preset.note);
+                          updateField("travelFooterNote", preset.footer);
+                        }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-[#D1A852]/60 bg-white hover:bg-[#D1A852]/20 text-[#8C6A23] cursor-pointer transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <span className={`${editMode ? "hidden print:inline" : "inline"} font-semibold text-stone-800`}>
+                  {proposal.travelExpense || "Excluded (Extra)"}
+                </span>
+              </div>
+
+              {editMode && (
+                <input
+                  type="text"
+                  value={proposal.travelFooterNote ?? "* Note: Travel & accommodation charges for the crew are excluded and will be extra."}
+                  onChange={(e) => updateField("travelFooterNote", e.target.value)}
+                  placeholder="* Note: Travel & accommodation charges..."
+                  className="text-[10.5px] italic text-stone-600 bg-white border border-stone-300 rounded px-2 py-1 w-full outline-none print:hidden"
+                />
+              )}
+              <p className={`${editMode ? "hidden print:block" : "block"} text-[10px] italic text-stone-500`}>
+                {proposal.travelFooterNote || "* Note: Travel & accommodation charges for the crew are excluded and will be extra."}
+              </p>
+            </div>
           </div>
 
           {/* Footer */}

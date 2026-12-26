@@ -173,6 +173,16 @@ export const PARVATHY_SAMPLE_PROPOSAL = {
         desc: "Vertical 9:16 Instagram-ready teasers (48-72 hr delivery)"
       },
       {
+        icon: "📅",
+        title: "1 x Customized Photo Calendar",
+        desc: "Personalized wedding keepsake calendar"
+      },
+      {
+        icon: "💻",
+        title: "Digital Album (Online Flipbook)",
+        desc: "Shareable online album link for family & friends"
+      },
+      {
         icon: "☕",
         title: "Pre-Wed Planning",
         desc: "1-on-1 creative consultation with lead director"

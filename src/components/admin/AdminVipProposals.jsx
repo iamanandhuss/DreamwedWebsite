@@ -508,6 +508,28 @@ export default function AdminVipProposals() {
                   <span className="text-zinc-400 text-xs font-bold">INR</span>
                 </div>
               </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-[11px] uppercase font-bold text-zinc-400 block mb-1">
+                  Travel &amp; Accommodation Expense
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={activeProposal.travelExpense ?? "Excluded (Extra)"}
+                    onChange={(e) => handleFieldChange("travelExpense", e.target.value)}
+                    placeholder="e.g. Excluded (Extra), Included, or ₹5,000"
+                    className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-amber-300 text-xs font-bold focus:border-amber-400 outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={activeProposal.travelFooterNote ?? "* Note: Travel & accommodation charges for the crew are excluded and will be extra."}
+                    onChange={(e) => handleFieldChange("travelFooterNote", e.target.value)}
+                    placeholder="Travel note shown on proposal..."
+                    className="flex-[1.6] px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-zinc-300 text-xs focus:border-sky-400 outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* AI Detected Events Summary (EDITABLE) */}
