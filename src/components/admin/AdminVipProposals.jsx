@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Upload, FileText, Sparkles, Share2, Eye, Edit2, CheckCircle,
   Camera, Video, Plane, Trash2, Plus, MessageCircle, ExternalLink,
   ChevronRight, ChevronUp, ChevronDown, RefreshCw, X, Image as ImageIcon, Bot, Check,
   Sliders, Calendar, MapPin, DollarSign
 } from "lucide-react";
+import { getApiBase } from "../../utils/safeStorage";
 import {
   PARVATHY_SAMPLE_PROPOSAL,
   AVAILABLE_STOCK_PHOTOS,
@@ -19,33 +20,82 @@ export default function AdminVipProposals() {
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [activePhotoSlot, setActivePhotoSlot] = useState(null);
   const [toastMessage, setToastMessage] = useState("");
+  const cloudSaveTimerRef = useRef(null);
 
-  // Load proposals from localStorage on mount
-  useEffect(() => {
+  const safeSetLocal = (key, value) => {
     try {
-      const savedList = JSON.parse(
+      localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+    } catch (e) {
+      console.warn(`localStorage write failed for ${key}:`, e?.message);
+    }
+  };
+
+  const syncProposalToCloud = async (prop) => {
+    if (!prop || !prop.id) return false;
+    try {
+      const res = await fetch(`${getApiBase()}/api/proposals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(prop)
+      });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => ({}));
+      return Boolean(data?.success);
+    } catch (e) {
+      console.warn("Proposal cloud save warning:", e?.message);
+      return false;
+    }
+  };
+
+  const scheduleCloudSave = (prop) => {
+    if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current);
+    cloudSaveTimerRef.current = setTimeout(() => {
+      syncProposalToCloud(prop);
+    }, 800);
+  };
+
+  // Load proposals from backend/Supabase + localStorage on mount
+  useEffect(() => {
+    let localList = [];
+    try {
+      localList = JSON.parse(
         (localStorage.getItem("dreamwed_vip_proposals_list") || "[]").replace(/"\/images\//g, '"./images/').replace(/"\/videos\//g, '"./videos/')
       );
-      if (savedList.length === 0) {
-        const initialList = [PARVATHY_SAMPLE_PROPOSAL];
-        localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(initialList));
-        localStorage.setItem("active_vip_proposal", JSON.stringify(PARVATHY_SAMPLE_PROPOSAL));
-        setProposalsList(initialList);
-        setActiveProposal(PARVATHY_SAMPLE_PROPOSAL);
-      } else {
-        setProposalsList(savedList);
-        const activeSaved = localStorage.getItem("active_vip_proposal");
-        if (activeSaved) {
-          setActiveProposal(JSON.parse(activeSaved));
-        } else {
-          setActiveProposal(savedList[0]);
-        }
-      }
+      if (!Array.isArray(localList)) localList = [];
     } catch (e) {
-      console.error("Error loading proposals from localStorage", e);
-      setProposalsList([PARVATHY_SAMPLE_PROPOSAL]);
-      setActiveProposal(PARVATHY_SAMPLE_PROPOSAL);
+      localList = [];
     }
+
+    if (localList.length === 0) {
+      const initialList = [PARVATHY_SAMPLE_PROPOSAL];
+      safeSetLocal("dreamwed_vip_proposals_list", initialList);
+      safeSetLocal("active_vip_proposal", PARVATHY_SAMPLE_PROPOSAL);
+      setProposalsList(initialList);
+      setActiveProposal(PARVATHY_SAMPLE_PROPOSAL);
+    } else {
+      setProposalsList(localList);
+      try {
+        const activeSaved = localStorage.getItem("active_vip_proposal");
+        setActiveProposal(activeSaved ? JSON.parse(activeSaved) : localList[0]);
+      } catch (e) {
+        setActiveProposal(localList[0]);
+      }
+    }
+
+    // Merge remote cloud proposals
+    fetch(`${getApiBase()}/api/proposals`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((remoteList) => {
+        if (Array.isArray(remoteList) && remoteList.length > 0) {
+          const mergedMap = new Map();
+          localList.forEach((p) => { if (p?.id) mergedMap.set(p.id, p); });
+          remoteList.forEach((p) => { if (p?.id) mergedMap.set(p.id, p); });
+          const merged = Array.from(mergedMap.values());
+          setProposalsList(merged);
+          safeSetLocal("dreamwed_vip_proposals_list", merged);
+        }
+      })
+      .catch(() => null);
   }, []);
 
   const showToast = (msg) => {
@@ -85,13 +135,15 @@ export default function AdminVipProposals() {
       await new Promise((r) => setTimeout(r, 600));
 
       setActiveProposal(parsed);
-      localStorage.setItem("active_vip_proposal", JSON.stringify(parsed));
+      safeSetLocal("active_vip_proposal", parsed);
 
       const updatedList = [parsed, ...proposalsList.filter((p) => p.id !== parsed.id)];
       setProposalsList(updatedList);
-      localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(updatedList));
+      safeSetLocal("dreamwed_vip_proposals_list", updatedList);
 
-      showToast("🎉 AI successfully parsed and created proposal for " + parsed.clientName + "!");
+      await syncProposalToCloud(parsed);
+
+      showToast("🎉 AI successfully parsed and saved proposal for " + parsed.clientName + "!");
     } catch (err) {
       console.error(err);
       alert("Error reading PDF with AI: " + err.message);
@@ -112,20 +164,27 @@ export default function AdminVipProposals() {
     if (confirm("Are you sure you want to delete this proposal?")) {
       const updatedList = proposalsList.filter((p) => p.id !== id);
       setProposalsList(updatedList);
-      localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(updatedList));
+      safeSetLocal("dreamwed_vip_proposals_list", updatedList);
       if (activeProposal.id === id && updatedList.length > 0) {
         setActiveProposal(updatedList[0]);
-        localStorage.setItem("active_vip_proposal", JSON.stringify(updatedList[0]));
+        safeSetLocal("active_vip_proposal", updatedList[0]);
       }
+      fetch(`${getApiBase()}/api/proposals/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
       showToast("Proposal deleted.");
     }
   };
 
-  const copyClientLink = (proposalId) => {
+  const copyClientLink = async (proposalId) => {
+    const target = proposalId ? proposalsList.find((p) => p.id === proposalId) || activeProposal : activeProposal;
     const pId = proposalId || activeProposal.id;
-    const url = window.location.origin + "/proposal?id=" + pId;
+    const saved = await syncProposalToCloud(target);
+    const url = window.location.origin + "/proposal?id=" + encodeURIComponent(pId);
     navigator.clipboard.writeText(url);
-    showToast("📋 Client Proposal link copied to clipboard!");
+    showToast(
+      saved
+        ? "📋 Client Proposal link copied (works on all devices)!"
+        : "⚠️ Link copied — cloud save failed, check connection!"
+    );
   };
 
   const openPhotoPickerFor = (slotKey) => {
@@ -157,11 +216,12 @@ export default function AdminVipProposals() {
 
     updated.photos = photos;
     setActiveProposal(updated);
-    localStorage.setItem("active_vip_proposal", JSON.stringify(updated));
+    safeSetLocal("active_vip_proposal", updated);
 
     const updatedList = proposalsList.map((p) => (p.id === updated.id ? updated : p));
     setProposalsList(updatedList);
-    localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(updatedList));
+    safeSetLocal("dreamwed_vip_proposals_list", updatedList);
+    scheduleCloudSave(updated);
 
     setPhotoPickerOpen(false);
     showToast("🖼️ Photo updated for proposal!");
@@ -262,10 +322,11 @@ export default function AdminVipProposals() {
   const handleFieldChange = (field, value) => {
     const updated = { ...activeProposal, [field]: value };
     setActiveProposal(updated);
-    localStorage.setItem("active_vip_proposal", JSON.stringify(updated));
+    safeSetLocal("active_vip_proposal", updated);
     const updatedList = proposalsList.map((p) => (p.id === updated.id ? updated : p));
     setProposalsList(updatedList);
-    localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(updatedList));
+    safeSetLocal("dreamwed_vip_proposals_list", updatedList);
+    scheduleCloudSave(updated);
   };
 
   return (

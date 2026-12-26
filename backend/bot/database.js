@@ -88,6 +88,83 @@ async function upsertGalleryStateToSupabase(gallery) {
   }
 }
 
+async function upsertProposalToSupabase(proposal) {
+  if (!isSupabaseConfigured() || !proposal || !proposal.id) return false;
+  try {
+    const payload = {
+      id: String(proposal.id),
+      client_name: String(proposal.clientName || ''),
+      data: proposal,
+      updated_at: new Date().toISOString()
+    };
+    const url = `${SUPABASE_URL}/rest/v1/vip_proposals?on_conflict=id`;
+    const headers = getSupabaseHeaders({
+      'Prefer': 'resolution=merge-duplicates,return=representation'
+    });
+    await axios.post(url, payload, { headers, timeout: 15000 });
+    supabaseStatus.connected = true;
+    supabaseStatus.lastError = null;
+    console.log(`[SUPABASE SYNC] Saved vip_proposal ${payload.id} (${payload.client_name})`);
+    return true;
+  } catch (err) {
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    supabaseStatus.lastError = msg;
+    console.warn(`[SUPABASE SYNC WARNING] Failed to upsert vip_proposal ${proposal.id}:`, msg);
+    return false;
+  }
+}
+
+async function fetchProposalFromSupabase(id) {
+  if (!isSupabaseConfigured() || !id) return null;
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/vip_proposals?id=eq.${encodeURIComponent(String(id))}&select=*`;
+    const res = await axios.get(url, { headers: getSupabaseHeaders(), timeout: 8000 });
+    if (res && Array.isArray(res.data) && res.data[0] && res.data[0].data) {
+      const prop = res.data[0].data;
+      data.vip_proposals = data.vip_proposals || [];
+      const idx = data.vip_proposals.findIndex(p => p.id === prop.id);
+      if (idx > -1) data.vip_proposals[idx] = prop;
+      else data.vip_proposals.unshift(prop);
+      saveToDisk();
+      return prop;
+    }
+  } catch (err) {
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    console.warn(`[SUPABASE SYNC WARNING] Failed to fetch vip_proposal ${id}:`, msg);
+  }
+  return null;
+}
+
+async function deleteProposalFromSupabase(id) {
+  if (!isSupabaseConfigured() || !id) return false;
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/vip_proposals?id=eq.${encodeURIComponent(String(id))}`;
+    await axios.delete(url, { headers: getSupabaseHeaders(), timeout: 8000 });
+    return true;
+  } catch (err) {
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    console.warn(`[SUPABASE SYNC WARNING] Failed to delete vip_proposal ${id}:`, msg);
+    return false;
+  }
+}
+
+async function restoreProposalsFromSupabase() {
+  if (!isSupabaseConfigured()) return;
+  try {
+    const res = await axios.get(`${SUPABASE_URL}/rest/v1/vip_proposals?select=*&order=updated_at.desc`, {
+      headers: getSupabaseHeaders(),
+      timeout: 12000
+    });
+    if (res && Array.isArray(res.data)) {
+      data.vip_proposals = res.data.map(row => row.data).filter(Boolean);
+      console.log(`[SUPABASE SYNC] Restored ${data.vip_proposals.length} vip_proposals from Supabase.`);
+    }
+  } catch (err) {
+    const msg = err.response ? JSON.stringify(err.response.data) : err.message;
+    console.warn('[SUPABASE SYNC WARNING] Failed to restore vip_proposals from Supabase:', msg);
+  }
+}
+
 async function restoreGallerySelectionsFromSupabase() {
   if (!isSupabaseConfigured()) {
     console.warn('[SUPABASE SYNC] SUPABASE_URL / SUPABASE_KEY not set — gallery selections will only persist to local disk.');
@@ -318,6 +395,7 @@ async function initDB() {
   data.office_budgets = data.office_budgets || [];
   data.office_invoices = data.office_invoices || [];
   data.galleries = data.galleries || [];
+  data.vip_proposals = data.vip_proposals || [];
   data.office_settings = data.office_settings || {
     ratesVersion: 2,
     photoCharge: 12000,
@@ -372,6 +450,7 @@ async function initDB() {
   }
 
   await restoreGallerySelectionsFromSupabase();
+  await restoreProposalsFromSupabase();
   // Seed mock data only if the database is completely empty on startup
   if (data.bookings.length === 0 && data.projects.length === 0) {
     console.log('[DB INITIALIZE] Database empty on startup. Seeding default mock data...');
@@ -1288,6 +1367,57 @@ async function syncGalleryDrivePhotos(id) {
   return null;
 }
 
+function getProposals() {
+  data.vip_proposals = data.vip_proposals || [];
+  return data.vip_proposals;
+}
+
+function getProposal(id) {
+  if (!id) return null;
+  data.vip_proposals = data.vip_proposals || [];
+  const cleanId = String(id).trim().toLowerCase();
+  const cleanSlug = cleanId.replace(/[^a-z0-9]+/g, '_');
+  return data.vip_proposals.find(p => {
+    const pId = String(p.id || '').trim().toLowerCase();
+    const pClient = String(p.clientName || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    return pId === cleanId || pId.replace(/[^a-z0-9]+/g, '_') === cleanSlug || (pClient && pClient === cleanSlug);
+  }) || null;
+}
+
+async function saveProposal(proposal) {
+  data.vip_proposals = data.vip_proposals || [];
+  if (!proposal || typeof proposal !== 'object') return null;
+  const id = String(proposal.id || `proposal_${Date.now()}`).trim();
+  const clean = {
+    ...proposal,
+    id,
+    updatedAt: new Date().toISOString()
+  };
+  const idx = data.vip_proposals.findIndex(p => String(p.id || '').trim().toLowerCase() === id.toLowerCase());
+  if (idx > -1) {
+    data.vip_proposals[idx] = clean;
+  } else {
+    data.vip_proposals.unshift(clean);
+  }
+  saveToDisk();
+  const persistedToCloud = await upsertProposalToSupabase(clean);
+  return { proposal: clean, persistedToCloud };
+}
+
+async function deleteProposal(id) {
+  data.vip_proposals = data.vip_proposals || [];
+  const cleanId = String(id || '').trim().toLowerCase();
+  const before = data.vip_proposals.length;
+  data.vip_proposals = data.vip_proposals.filter(p => String(p.id || '').trim().toLowerCase() !== cleanId);
+  if (data.vip_proposals.length < before) {
+    saveToDisk();
+    await deleteProposalFromSupabase(id);
+    return true;
+  }
+  await deleteProposalFromSupabase(id);
+  return false;
+}
+
 module.exports = {
   initDB, getDB, saveMessage, getOrCreateCustomer,
   updateCustomer, getChatHistory, scheduleReminder,
@@ -1301,6 +1431,7 @@ module.exports = {
   getOfficeBudgets, saveOfficeBudget, deleteOfficeBudget,
   getOfficeInvoices, saveOfficeInvoice, deleteOfficeInvoice,
   getOfficeSettings, saveOfficeSettings,
-  getGalleries, getGallery, saveGallery, deleteGallery, syncGalleryDrivePhotos, saveGallerySelections, recordGalleryViewer, getSupabaseStatus
+  getGalleries, getGallery, saveGallery, deleteGallery, syncGalleryDrivePhotos, saveGallerySelections, recordGalleryViewer, getSupabaseStatus,
+  getProposals, getProposal, fetchProposalFromSupabase, saveProposal, deleteProposal
 };
 

@@ -20,3 +20,21 @@ create policy "Allow gallery selections access"
   for all
   using (true)
   with check (true);
+
+-- Stores VIP digital proposals permanently so share links work on every phone/browser
+-- and never fall back to Parvathy's sample proposal.
+create table if not exists public.vip_proposals (
+  id text primary key,
+  client_name text not null default '',
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.vip_proposals enable row level security;
+
+drop policy if exists "Allow vip proposals access" on public.vip_proposals;
+create policy "Allow vip proposals access"
+  on public.vip_proposals
+  for all
+  using (true)
+  with check (true);

@@ -49,7 +49,12 @@ const {
   syncGalleryDrivePhotos,
   saveGallerySelections,
   recordGalleryViewer,
-  getSupabaseStatus
+  getSupabaseStatus,
+  getProposals,
+  getProposal,
+  fetchProposalFromSupabase,
+  saveProposal,
+  deleteProposal
 } = require('./bot/database');
 const { startReminderScheduler } = require('./bot/reminders');
 
@@ -1105,6 +1110,59 @@ app.post('/api/office/settings', (req, res) => {
     const settings = req.body;
     const saved = saveOfficeSettings(settings);
     res.json(saved);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================================
+// VIP DIGITAL PROPOSALS APIs (Permanent Supabase Persistence)
+// ==========================================================
+
+app.get('/api/proposals', (req, res) => {
+  try {
+    res.json(getProposals());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/public/proposals/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    let proposal = getProposal(id);
+    if (!proposal) {
+      proposal = await fetchProposalFromSupabase(id);
+    }
+    if (!proposal) {
+      return res.status(404).json({ error: 'Proposal not found' });
+    }
+    res.json(proposal);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/proposals', async (req, res) => {
+  try {
+    const result = await saveProposal(req.body);
+    if (!result || !result.proposal) {
+      return res.status(400).json({ error: 'Invalid proposal payload' });
+    }
+    res.json({
+      success: true,
+      persistedToCloud: Boolean(result.persistedToCloud),
+      proposal: result.proposal
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/proposals/:id', async (req, res) => {
+  try {
+    const deleted = await deleteProposal(req.params.id);
+    res.json({ success: true, deleted });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

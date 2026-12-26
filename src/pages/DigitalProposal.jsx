@@ -213,6 +213,35 @@ export default function DigitalProposal() {
   const [toastMessage, setToastMessage] = useState("");
   const [isAiProcessing, setIsAiProcessing] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isLoadingProposal, setIsLoadingProposal] = useState(false);
+  const [proposalNotFoundId, setProposalNotFoundId] = useState(null);
+
+  const safeSetLocal = (key, value) => {
+    try {
+      localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+      return true;
+    } catch (e) {
+      console.warn(`localStorage write failed for ${key} (likely quota exceeded):`, e?.message);
+      return false;
+    }
+  };
+
+  const syncProposalToCloud = async (prop) => {
+    if (!prop || !prop.id) return false;
+    try {
+      const res = await fetch(`${getApiBase()}/api/proposals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(prop)
+      });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => ({}));
+      return Boolean(data?.success);
+    } catch (e) {
+      console.warn("Could not save proposal to cloud:", e?.message);
+      return false;
+    }
+  };
 
   /** Build a normalized proposal object from a Budget Tracker / Dreamwed Office record */
   const buildProposalFromBudget = (temp, fallbackClient, fallbackPrice, fallbackLoc, fallbackDate, fallbackId) => {
@@ -346,13 +375,42 @@ export default function DigitalProposal() {
       setEditMode(true);
     }
     async function loadProposal() {
+      const targetId = (paramId || searchParams.get("id") || "").trim();
+      const clientQuery = (searchParams.get("client") || searchParams.get("groom") || "").trim();
+      const priceParam = searchParams.get("price");
+      const locParam = searchParams.get("loc");
+      const wdateParam = searchParams.get("wdate");
+      const isFromTracker = searchParams.get("from_ipc") === "true" || searchParams.get("from_storage") === "true";
+
+      setProposalNotFoundId(null);
+
       try {
-        const targetId = paramId || searchParams.get("id");
-        const clientQuery = searchParams.get("client") || searchParams.get("groom");
-        const priceParam = searchParams.get("price");
-        const locParam = searchParams.get("loc");
-        const wdateParam = searchParams.get("wdate");
-        const isFromTracker = searchParams.get("from_ipc") === "true" || searchParams.get("from_storage") === "true";
+        // 1. If a specific proposal ID was requested in the URL, fetch from backend/Supabase FIRST
+        //    so share links ALWAYS open the right proposal on any phone/browser (never stuck on Parvathy!)
+        if (targetId && !isFromTracker) {
+          setIsLoadingProposal(true);
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
+            const res = await fetch(`${getApiBase()}/api/public/proposals/${encodeURIComponent(targetId)}`, {
+              signal: controller.signal
+            }).catch(() => null);
+            clearTimeout(timer);
+            if (res && res.ok) {
+              const cloudProposal = await res.json();
+              if (cloudProposal && cloudProposal.id) {
+                setProposal(normalizeProposalPhotos(cloudProposal));
+                safeSetLocal("active_vip_proposal", cloudProposal);
+                setIsLoadingProposal(false);
+                return;
+              }
+            }
+          } catch (e) {
+            console.warn("Cloud proposal fetch skipped:", e?.message);
+          } finally {
+            setIsLoadingProposal(false);
+          }
+        }
 
         // Check budget tracker transfer data (localStorage or Electron IPC)
         let tempJson = localStorage.getItem("temp_proposal_data");
@@ -382,12 +440,10 @@ export default function DigitalProposal() {
 
         let savedList = collectAllAvailableProposals();
 
-        // Persist Sreenidhi default if not saved yet
-        try {
-          if (!localStorage.getItem("dreamwed_vip_proposals_list")) {
-            localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(savedList));
-          }
-        } catch(e){}
+        // Persist default list if not saved yet
+        if (!localStorage.getItem("dreamwed_vip_proposals_list")) {
+          safeSetLocal("dreamwed_vip_proposals_list", savedList);
+        }
 
         let matched = null;
 
@@ -415,43 +471,69 @@ export default function DigitalProposal() {
           } else {
             matched = tempProposal;
           }
-        } else {
-          if (targetId) {
-            matched = savedList.find((p) => p.id === targetId);
-          } else if (clientQuery) {
-            matched = savedList.find(
-              (p) => p.clientName?.toLowerCase() === clientQuery.toLowerCase()
-            );
+        } else if (targetId) {
+          const cleanId = targetId.toLowerCase();
+          const cleanSlug = cleanId.replace(/[^a-z0-9]+/g, "_");
+          matched = savedList.find((p) => {
+            const pId = String(p.id || "").trim().toLowerCase();
+            return pId === cleanId || pId.replace(/[^a-z0-9]+/g, "_") === cleanSlug;
+          });
+          // Fallback to built-in samples ONLY if explicitly requested
+          if (!matched && (cleanId === "proposal_sreenidhi" || cleanId.includes("sreenidhi"))) {
+            matched = SREENIDHI_SAMPLE_PROPOSAL;
           }
-
+          if (!matched && (cleanId === "proposal_parvathy" || cleanId.includes("parvathy"))) {
+            matched = PARVATHY_SAMPLE_PROPOSAL;
+          }
+          // If a specific ?id= was requested and NOT found anywhere, do NOT show Parvathy's proposal!
+          if (!matched) {
+            setProposalNotFoundId(targetId);
+            return;
+          }
+        } else if (clientQuery) {
+          matched = savedList.find(
+            (p) => p.clientName?.toLowerCase() === clientQuery.toLowerCase()
+          );
+          if (!matched && clientQuery.toLowerCase().includes("sreenidhi")) {
+            matched = SREENIDHI_SAMPLE_PROPOSAL;
+          }
           if (!matched && tempProposal) {
             matched = tempProposal;
           }
-        }
-
-        if (!matched) {
-          const activeSaved = localStorage.getItem("active_vip_proposal");
-          if (activeSaved) {
-            matched = JSON.parse(
-              activeSaved.replace(/"\/images\//g, '"./images/').replace(/"\/videos\//g, '"./videos/')
-            );
+          if (!matched) {
+            setProposalNotFoundId(clientQuery);
+            return;
+          }
+        } else {
+          // Bare /proposal route with no ?id= or ?client=
+          if (tempProposal) {
+            matched = tempProposal;
+          } else {
+            const activeSaved = localStorage.getItem("active_vip_proposal");
+            if (activeSaved) {
+              matched = JSON.parse(
+                activeSaved.replace(/"\/images\//g, '"./images/').replace(/"\/videos\//g, '"./videos/')
+              );
+            }
           }
         }
 
-        // Fallback to Sreenidhi if requested or default
-        if (!matched && (targetId === "proposal_sreenidhi" || (clientQuery && clientQuery.toLowerCase().includes("sreenidhi")))) {
-          matched = SREENIDHI_SAMPLE_PROPOSAL;
+        if (matched) {
+          setProposal(normalizeProposalPhotos(matched));
+          if (isFromTracker) {
+            syncProposalToCloud(matched).catch(() => null);
+          }
+        } else {
+          setProposal(normalizeProposalPhotos(PARVATHY_SAMPLE_PROPOSAL));
         }
-
-      if (matched) {
-        setProposal(normalizeProposalPhotos(matched));
-      } else {
-        setProposal(normalizeProposalPhotos(PARVATHY_SAMPLE_PROPOSAL));
+      } catch (e) {
+        console.warn("Could not load stored proposal:", e);
+        if (targetId) {
+          setProposalNotFoundId(targetId);
+        } else {
+          setProposal(PARVATHY_SAMPLE_PROPOSAL);
+        }
       }
-    } catch (e) {
-      console.warn("Could not load stored proposal, using default:", e);
-      setProposal(PARVATHY_SAMPLE_PROPOSAL);
-    }
     }
 
     loadProposal();
@@ -462,11 +544,18 @@ export default function DigitalProposal() {
     setTimeout(() => setToastMessage(""), 3500);
   };
 
-  const handleSaveProposal = () => {
-    localStorage.setItem("active_vip_proposal", JSON.stringify(proposal));
-    const savedList = JSON.parse(localStorage.getItem("dreamwed_vip_proposals_list") || "[]");
-    const updatedList = [proposal, ...savedList.filter((p) => p.id !== proposal.id && p.clientName?.toLowerCase() !== proposal.clientName?.toLowerCase())];
-    localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(updatedList));
+  const handleSaveProposal = async () => {
+    safeSetLocal("active_vip_proposal", proposal);
+    try {
+      const savedList = JSON.parse(localStorage.getItem("dreamwed_vip_proposals_list") || "[]");
+      const updatedList = [proposal, ...savedList.filter((p) => p.id !== proposal.id && p.clientName?.toLowerCase() !== proposal.clientName?.toLowerCase())];
+      safeSetLocal("dreamwed_vip_proposals_list", updatedList);
+    } catch (e) {
+      console.warn("Could not update local proposals list:", e?.message);
+    }
+
+    // Save full proposal to backend/Supabase so share links work on ALL devices
+    const cloudSaved = await syncProposalToCloud(proposal);
 
     // CRITICAL BIDIRECTIONAL SYNC: Automatically write back to vows_and_values_events in Dreamwed Office
     try {
@@ -557,13 +646,23 @@ export default function DigitalProposal() {
       console.warn("Could not sync proposal to vows_and_values_events:", e);
     }
 
-    showToast("💾 Proposal & Dreamwed Office synced successfully!");
+    showToast(
+      cloudSaved
+        ? "💾 Proposal saved & synced online — share link works on all devices!"
+        : "💾 Proposal saved locally (cloud sync pending — check connection)."
+    );
+    return cloudSaved;
   };
 
-  const copyClientLink = () => {
-    const url = window.location.origin + "/proposal?id=" + proposal.id;
+  const copyClientLink = async () => {
+    const cloudSaved = await handleSaveProposal();
+    const url = window.location.origin + "/proposal?id=" + encodeURIComponent(proposal.id);
     navigator.clipboard.writeText(url);
-    showToast("✨ Client Proposal link copied to clipboard!");
+    showToast(
+      cloudSaved
+        ? "✨ Client Proposal link copied (works on every device)!"
+        : "⚠️ Link copied — cloud save failed, retry Save before sending!"
+    );
   };
 
   const handlePrint = () => {
@@ -695,11 +794,14 @@ export default function DigitalProposal() {
     try {
       const parsed = await parseProposalWithAI(file, file.name);
       setProposal(parsed);
-      localStorage.setItem("active_vip_proposal", JSON.stringify(parsed));
-      const savedList = JSON.parse(localStorage.getItem("dreamwed_vip_proposals_list") || "[]");
-      const updatedList = [parsed, ...savedList.filter((p) => p.id !== parsed.id)];
-      localStorage.setItem("dreamwed_vip_proposals_list", JSON.stringify(updatedList));
-      showToast("🎉 AI successfully built proposal for " + parsed.clientName + "!");
+      safeSetLocal("active_vip_proposal", parsed);
+      try {
+        const savedList = JSON.parse(localStorage.getItem("dreamwed_vip_proposals_list") || "[]");
+        const updatedList = [parsed, ...savedList.filter((p) => p.id !== parsed.id)];
+        safeSetLocal("dreamwed_vip_proposals_list", updatedList);
+      } catch (e) {}
+      await syncProposalToCloud(parsed);
+      showToast("🎉 AI successfully built & saved proposal for " + parsed.clientName + "!");
     } catch (err) {
       console.error(err);
       alert("Error parsing PDF: " + err.message);
@@ -933,6 +1035,45 @@ export default function DigitalProposal() {
       </button>
     </div>
   );
+
+  if (isLoadingProposal) {
+    return (
+      <div className="min-h-screen bg-[#EDE8E1] text-stone-900 flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 border-2 border-[#b4975a] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="font-serif text-xl text-stone-800">Loading your wedding proposal…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (proposalNotFoundId) {
+    return (
+      <div className="min-h-screen bg-[#EDE8E1] text-stone-900 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-xl border border-stone-200 text-center space-y-4">
+          <h1 className="font-serif text-3xl text-stone-900">Proposal Not Found</h1>
+          <p className="text-sm text-stone-600 leading-relaxed">
+            We couldn&apos;t find the proposal <span className="font-mono text-xs bg-stone-100 px-2 py-0.5 rounded">{proposalNotFoundId}</span>. Please make sure it has been saved in Dreamwed Studio, or ask your coordinator for an updated link.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-5 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-stone-800"
+            >
+              Retry
+            </button>
+            <Link
+              to="/admin"
+              className="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 text-xs font-bold uppercase tracking-wider hover:bg-stone-50"
+            >
+              Open Admin
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Alignments
   const coverAlign = proposal.photos?.coverAlign || { x: 50, y: 50, scale: 100 };
