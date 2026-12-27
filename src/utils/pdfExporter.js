@@ -73,6 +73,7 @@ export async function exportElementsToA4Pdf({
   filename = "Dreamwed_Document.pdf",
   backgroundColor = "#FAF8F5",
   fixedPageHeight = true,
+  returnBlob = false,
   onProgress
 }) {
   const validElements = (elements || []).filter(Boolean);
@@ -196,18 +197,36 @@ export async function exportElementsToA4Pdf({
       // Let browser settle fonts/layout
       await new Promise((r) => setTimeout(r, 80));
 
-      const dataUrl = await toJpeg(clone, {
-        quality: 0.95,
-        pixelRatio: 2,
-        backgroundColor,
-        cacheBust: true,
-        width: 794,
-        height: fixedPageHeight ? 1123 : Math.max(1123, clone.scrollHeight),
-        style: {
-          margin: "0",
-          transform: "none"
-        }
-      });
+      let dataUrl;
+      try {
+        dataUrl = await toJpeg(clone, {
+          quality: 0.92,
+          pixelRatio: 2,
+          backgroundColor,
+          cacheBust: true,
+          width: 794,
+          height: fixedPageHeight ? 1123 : Math.max(1123, clone.scrollHeight),
+          style: {
+            margin: "0",
+            transform: "none"
+          }
+        });
+      } catch (captureErr) {
+        // Retry at lower pixelRatio for memory-constrained mobile/in-app browsers (e.g. Muse)
+        console.warn("High-DPI capture failed, retrying at 1.25x:", captureErr);
+        dataUrl = await toJpeg(clone, {
+          quality: 0.85,
+          pixelRatio: 1.25,
+          backgroundColor,
+          cacheBust: false,
+          width: 794,
+          height: fixedPageHeight ? 1123 : Math.max(1123, clone.scrollHeight),
+          style: {
+            margin: "0",
+            transform: "none"
+          }
+        });
+      }
 
       const renderedHeightPx = fixedPageHeight
         ? 1123
@@ -231,6 +250,12 @@ export async function exportElementsToA4Pdf({
           remainingMm -= a4HeightMm;
         }
       }
+    }
+
+    if (returnBlob) {
+      const blob = pdf.output("blob");
+      const url = URL.createObjectURL(blob);
+      return { blob, url, filename };
     }
 
     pdf.save(filename);

@@ -218,6 +218,9 @@ export default function DigitalProposal() {
   const [isLoadingProposal, setIsLoadingProposal] = useState(false);
   const [proposalNotFoundId, setProposalNotFoundId] = useState(null);
   const [cloudSaveState, setCloudSaveState] = useState(""); // "" | "saving" | "saved" | "error"
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareUrlValue, setShareUrlValue] = useState("");
+  const [pdfReadyData, setPdfReadyData] = useState(null); // { blob, url, filename }
   const loadedProposalIdRef = useRef(null);
   const autoSaveTimerRef = useRef(null);
   const skipNextAutoSaveRef = useRef(true);
@@ -699,15 +702,99 @@ export default function DigitalProposal() {
     return cloudSaved;
   };
 
+  const safeCopyText = async (text) => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
+  };
+
+  const getCleanShareUrl = () => {
+    const baseOrigin = window.location.origin && !window.location.origin.startsWith("file")
+      ? window.location.origin
+      : "https://dreamwedstories.co.in";
+    return `${baseOrigin}/proposal?id=${encodeURIComponent(proposal.id)}`;
+  };
+
   const copyClientLink = async () => {
     const cloudSaved = await handleSaveProposal();
-    const url = window.location.origin + "/proposal?id=" + encodeURIComponent(proposal.id);
-    navigator.clipboard.writeText(url);
-    showToast(
-      cloudSaved
-        ? "✨ Client Proposal link copied (works on every device)!"
-        : "⚠️ Link copied — cloud save failed, retry Save before sending!"
-    );
+    const url = getCleanShareUrl();
+    setShareUrlValue(url);
+    const copied = await safeCopyText(url);
+    setShareModalOpen(true);
+    if (cloudSaved) {
+      showToast(copied ? "✨ Link copied & synced online!" : "✨ Proposal synced — tap Copy or WhatsApp below!");
+    } else {
+      showToast("⚠️ Cloud save failed — check connection before sharing!");
+    }
+  };
+
+  const handleNativeShare = async () => {
+    const url = shareUrlValue || getCleanShareUrl();
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${proposal.clientName || "Wedding"} — Dreamwed Stories Proposal`,
+          text: `Here is your personalized wedding photography proposal from Dreamwed Stories:`,
+          url
+        });
+        return;
+      }
+    } catch {}
+    const ok = await safeCopyText(url);
+    showToast(ok ? "✨ Link copied!" : "Select & copy the link box above");
+  };
+
+  const handleSharePdfFile = async () => {
+    if (!pdfReadyData?.blob) return;
+    try {
+      const pdfFile = new File([pdfReadyData.blob], pdfReadyData.filename, { type: "application/pdf" });
+      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        await navigator.share({
+          files: [pdfFile],
+          title: pdfReadyData.filename,
+          text: `Wedding Photography Proposal for ${proposal.clientName || "Client"} — Dreamwed Stories`
+        });
+        return;
+      }
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+    }
+    // Fallback: trigger normal anchor download or open blob in new tab
+    try {
+      const a = document.createElement("a");
+      a.href = pdfReadyData.url;
+      a.download = pdfReadyData.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      window.open(pdfReadyData.url, "_blank");
+    }
+  };
+
+  const closePdfReadyModal = () => {
+    if (pdfReadyData?.url) {
+      try { URL.revokeObjectURL(pdfReadyData.url); } catch {}
+    }
+    setPdfReadyData(null);
   };
 
   const handlePrint = () => {
@@ -737,25 +824,43 @@ export default function DigitalProposal() {
   };
 
   const handleDownloadPdf = async () => {
-    handleSaveProposal();
+    await handleSaveProposal();
 
     const runExport = async () => {
       setIsDownloadingPdf(true);
       try {
         const pageNodes = Array.from(document.querySelectorAll(".proposal-page"));
         const safeName = (proposal.clientName || "Client").replace(/[^a-zA-Z0-9_-]+/g, "_");
-        await exportElementsToA4Pdf({
+        const result = await exportElementsToA4Pdf({
           elements: pageNodes,
           filename: `Wedding_Proposal_${safeName}.pdf`,
           backgroundColor: "#FAF8F5",
           fixedPageHeight: true,
+          returnBlob: true,
           onProgress: (curr, total) => setToastMessage(`📄 Creating PDF Page ${curr}/${total}...`)
         });
-        showToast("📄 PDF downloaded successfully!");
+        if (result && result.blob && result.url) {
+          if (pdfReadyData?.url) {
+            try { URL.revokeObjectURL(pdfReadyData.url); } catch {}
+          }
+          setPdfReadyData(result);
+          setShareUrlValue(getCleanShareUrl());
+          // Attempt automatic download too (standard browsers save right away; in-app browsers like Muse can use Share/Open buttons in the modal!)
+          try {
+            const a = document.createElement("a");
+            a.href = result.url;
+            a.download = result.filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          } catch {}
+          showToast("📄 PDF ready — download, share, or open below!");
+        }
       } catch (err) {
-        console.error("Direct PDF generation failed, opening print dialog:", err);
-        showToast("⚠️ Direct download blocked — opening print dialog");
-        window.print();
+        console.error("Direct PDF generation failed:", err);
+        setShareUrlValue(getCleanShareUrl());
+        setShareModalOpen(true);
+        showToast("⚠️ In-app browser blocked PDF — open link in Chrome/Safari to download!");
       } finally {
         setIsDownloadingPdf(false);
       }
@@ -1265,10 +1370,11 @@ export default function DigitalProposal() {
           {/* Share Link */}
           <button
             onClick={copyClientLink}
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
-            title="Copy proposal link"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-400/30 text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
+            title="Share proposal link or send on WhatsApp"
           >
             <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Share</span>
           </button>
         </div>
       </header>
@@ -2633,6 +2739,152 @@ export default function DigitalProposal() {
       {/* ========================================================================= */}
       {/* PRINT STYLESHEET: GUARANTEES EXACT A4 6-PAGE EXPORT                       */}
       {/* ========================================================================= */}
+      {/* Share / External Browser Modal (works inside Muse & in-app browsers!) */}
+      {shareModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="bg-stone-900 border border-stone-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-white">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300">
+                  Share Proposal Link
+                </h3>
+                <p className="text-[11px] text-stone-400 mt-0.5">
+                  {proposal.clientName} • Synced online for all phones &amp; browsers
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                className="p-1 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-mono uppercase tracking-wider text-stone-400 block">
+                Proposal Link (long-press or tap Copy)
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={shareUrlValue || getCleanShareUrl()}
+                onFocus={(e) => e.target.select()}
+                className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-700 text-stone-100 text-xs font-mono outline-none select-all"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await safeCopyText(shareUrlValue || getCleanShareUrl());
+                  showToast(ok ? "✨ Link copied!" : "Long-press the link box above to copy");
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#D1A852] hover:bg-[#b8913e] text-stone-950 text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Copy Link
+              </button>
+
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`Hello! Here is your personalized wedding photography proposal from Dreamwed Stories (${proposal.clientName || "Client"}):\n${shareUrlValue || getCleanShareUrl()}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Share on WhatsApp</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={handleNativeShare}
+                className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>More Share Options</span>
+              </button>
+
+              <a
+                href={shareUrlValue || getCleanShareUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-semibold text-center"
+              >
+                Open in Chrome / Safari (for PDF Download)
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PDF Ready Modal (guarantees Download / Share / Open even in Muse Browser!) */}
+      {pdfReadyData && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="bg-stone-900 border border-stone-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-white">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-400">
+                  PDF Proposal Ready
+                </h3>
+                <p className="text-[11px] text-stone-400 font-mono truncate mt-0.5">
+                  {pdfReadyData.filename}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePdfReadyModal}
+                className="p-1 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-300 leading-relaxed">
+              If your in-app browser (like Muse) didn&apos;t start the download automatically, use one of the buttons below:
+            </p>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={handleSharePdfFile}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share / Save PDF File</span>
+              </button>
+
+              <a
+                href={pdfReadyData.url}
+                download={pdfReadyData.filename}
+                className="w-full py-2.5 rounded-xl bg-[#D1A852] hover:bg-[#b8913e] text-stone-950 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF Again</span>
+              </a>
+
+              <a
+                href={pdfReadyData.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold text-center"
+              >
+                Open PDF Preview
+              </a>
+
+              <a
+                href={shareUrlValue || getCleanShareUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-semibold text-center"
+              >
+                Open Proposal in Chrome / Safari
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style>{`
         @media print {
           @page {
