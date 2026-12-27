@@ -337,10 +337,18 @@ export default function DigitalProposal() {
       { tag: "GIFT", title: "Pre-Wedding Consultation & Planning Session", desc: "1-on-1 creative session" }
     );
 
+    const resolvedClient = temp.clientName || fallbackClient || "Custom Client";
+    const clientCode = resolvedClient
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 18) || "CLIENT";
+
     return {
       ...PARVATHY_SAMPLE_PROPOSAL,
-      id: temp.id || fallbackId || "proposal_" + (temp.clientName || fallbackClient || "custom").toLowerCase().replace(/[^a-z0-9]+/g, "_"),
-      clientName: temp.clientName || fallbackClient || "Dr. Sreehari .B",
+      id: temp.id || fallbackId || "proposal_" + resolvedClient.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+      proposalNo: temp.proposalNo && temp.proposalNo !== "DW-VIP-PARVATHY" ? temp.proposalNo : `DW-VIP-${clientCode}`,
+      clientName: resolvedClient,
       eventDate: temp.date || fallbackDate || "December 3, 2026 & December 5, 2026",
       venue: temp.location || fallbackLoc || "Kottarakara",
       price: temp.packagePrice ? Number(temp.packagePrice).toLocaleString("en-IN") : (fallbackPrice || "64,999"),
@@ -397,8 +405,19 @@ export default function DigitalProposal() {
     return combined;
   };
 
+  const getSafeProposalNo = (prop) => {
+    const clientName = String(prop?.clientName || "").trim();
+    const isParvathy = clientName.toLowerCase().includes("parvathy") || String(prop?.id || "").toLowerCase().includes("parvathy");
+    if (prop?.proposalNo && (isParvathy || String(prop.proposalNo).toUpperCase() !== "DW-VIP-PARVATHY")) {
+      return prop.proposalNo;
+    }
+    const slug = clientName.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 18);
+    return slug ? `DW-VIP-${slug}` : (prop?.id || "DW-VIP-PROPOSAL");
+  };
+
   const normalizeProposalPhotos = (prop) => ({
     ...prop,
+    proposalNo: getSafeProposalNo(prop),
     photos: {
       ...DEFAULT_PHOTOS,
       ...(prop.photos || {}),
@@ -1435,30 +1454,45 @@ export default function DigitalProposal() {
             </button>
           </div>
 
-          {/* Top Header Branding in elegant frosted glass pill */}
-          <div className="relative z-20 flex items-start justify-between w-full">
-            <div className="px-5 py-3 rounded-2xl bg-black/55 backdrop-blur-md print:bg-[#161513]/85 print:backdrop-blur-none border border-white/25 shadow-lg">
-              <span className="text-[10.5px] font-mono font-bold tracking-[0.35em] text-[#D1A852] uppercase block">
-                F I N E &nbsp; A R T &nbsp; & &nbsp; C I N E M A T I C &nbsp; F I L M S
+          {/* Top Header Branding in high-contrast pill (crisp in PDF exports too!) */}
+          <div className="relative z-20 flex items-start justify-between gap-3 w-full">
+            <div
+              className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-white/25 shadow-lg shrink-0"
+              style={{ backgroundColor: "rgba(22, 21, 19, 0.88)" }}
+            >
+              <span
+                className="text-[9px] sm:text-[10px] font-mono font-bold tracking-[0.2em] uppercase block whitespace-nowrap"
+                style={{ color: "#D1A852" }}
+              >
+                FINE ART &amp; CINEMATIC FILMS
               </span>
-              <h2 className="text-xl sm:text-2xl font-serif tracking-[0.25em] font-light text-white print:text-white uppercase mt-0.5">
+              <h2
+                className="text-lg sm:text-2xl font-serif tracking-[0.22em] font-light uppercase mt-0.5 whitespace-nowrap"
+                style={{ color: "#FFFFFF" }}
+              >
                 DREAMWED STORIES
               </h2>
             </div>
-            <div className="hidden sm:block">
+            <div className="hidden sm:block shrink-0">
               {editMode && (
-                <div className="px-3 py-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-amber-400/50 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg flex items-center gap-1.5 print:hidden">
+                <div
+                  className="px-3 py-1.5 rounded-2xl border border-amber-400/50 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg flex items-center gap-1.5 print:hidden"
+                  style={{ backgroundColor: "rgba(22, 21, 19, 0.9)" }}
+                >
                   <span>PROPOSAL NO:</span>
                   <input
                     type="text"
-                    value={proposal.proposalNo || proposal.id || "proposal_default"}
+                    value={proposal.proposalNo || getSafeProposalNo(proposal)}
                     onChange={(e) => updateField("proposalNo", e.target.value)}
-                    className="bg-black/40 border border-white/20 rounded px-1.5 py-0.5 text-amber-300 font-mono text-[10px] w-32 outline-none"
+                    className="bg-black/40 border border-white/20 rounded px-1.5 py-0.5 text-amber-300 font-mono text-[10px] w-36 outline-none"
                   />
                 </div>
               )}
-              <span className={`${editMode ? "hidden print:inline-block" : "inline-block"} px-4 py-2 rounded-2xl bg-black/55 backdrop-blur-md print:bg-[#161513]/85 print:backdrop-blur-none border border-white/25 text-white text-[10px] font-mono tracking-widest uppercase shadow-lg`}>
-                PROPOSAL NO: {proposal.proposalNo || proposal.id || "proposal_default"}
+              <span
+                className={`${editMode ? "hidden print:inline-block" : "inline-block"} px-4 py-2 rounded-2xl border border-white/25 text-[10px] font-mono tracking-widest uppercase shadow-lg whitespace-nowrap`}
+                style={{ backgroundColor: "rgba(22, 21, 19, 0.88)", color: "#FFFFFF" }}
+              >
+                PROPOSAL NO: {getSafeProposalNo(proposal)}
               </span>
             </div>
           </div>
