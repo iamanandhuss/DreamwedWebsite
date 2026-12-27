@@ -764,20 +764,22 @@ export default function DigitalProposal() {
 
   const handleSharePdfFile = async () => {
     if (!pdfReadyData?.blob) return;
+    const clientLabel = (proposal.clientName || "Client").trim();
+    const cleanTitle = `Dreamwed Stories — Wedding Proposal (${clientLabel})`;
     try {
       const pdfFile = new File([pdfReadyData.blob], pdfReadyData.filename, { type: "application/pdf" });
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         await navigator.share({
           files: [pdfFile],
-          title: pdfReadyData.filename,
-          text: `Wedding Photography Proposal for ${proposal.clientName || "Client"} — Dreamwed Stories`
+          title: cleanTitle,
+          text: `Hello ${clientLabel}! Here is your personalized wedding photography proposal PDF from Dreamwed Stories.`
         });
         return;
       }
     } catch (e) {
       if (e?.name === "AbortError") return;
     }
-    // Fallback: trigger normal anchor download or open blob in new tab
+    // Fallback: direct file download (never open raw blob: UUID tab to share!)
     try {
       const a = document.createElement("a");
       a.href = pdfReadyData.url;
@@ -785,8 +787,10 @@ export default function DigitalProposal() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      showToast("📄 PDF downloaded! Attach the saved file in WhatsApp.");
     } catch {
-      window.open(pdfReadyData.url, "_blank");
+      setShareModalOpen(true);
+      showToast("Share the live proposal link below instead (in-app browser blocked PDF file share).");
     }
   };
 
@@ -834,6 +838,7 @@ export default function DigitalProposal() {
         const result = await exportElementsToA4Pdf({
           elements: pageNodes,
           filename: `Wedding_Proposal_${safeName}.pdf`,
+          title: `Dreamwed Stories — Wedding Proposal (${proposal.clientName || "Client"})`,
           backgroundColor: "#FAF8F5",
           fixedPageHeight: true,
           returnBlob: true,
@@ -2841,7 +2846,7 @@ export default function DigitalProposal() {
             </div>
 
             <p className="text-xs text-stone-300 leading-relaxed">
-              If your in-app browser (like Muse) didn&apos;t start the download automatically, use one of the buttons below:
+              Here is your PDF proposal — share the file directly, download it, or send the clean online link on WhatsApp:
             </p>
 
             <div className="grid grid-cols-1 gap-2.5">
@@ -2851,7 +2856,7 @@ export default function DigitalProposal() {
                 className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span>Share / Save PDF File</span>
+                <span>Share PDF File</span>
               </button>
 
               <a
@@ -2860,16 +2865,17 @@ export default function DigitalProposal() {
                 className="w-full py-2.5 rounded-xl bg-[#D1A852] hover:bg-[#b8913e] text-stone-950 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Download PDF Again</span>
+                <span>Download PDF</span>
               </a>
 
               <a
-                href={pdfReadyData.url}
+                href={`https://wa.me/?text=${encodeURIComponent(`Hello ${proposal.clientName || ""}! Here is your wedding photography proposal PDF link from Dreamwed Stories:\n${shareUrlValue || getCleanShareUrl()}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold text-center"
+                className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2"
               >
-                Open PDF Preview
+                <Send className="w-3.5 h-3.5" />
+                <span>Send Link on WhatsApp</span>
               </a>
 
               <a
@@ -2878,7 +2884,7 @@ export default function DigitalProposal() {
                 rel="noopener noreferrer"
                 className="w-full py-2.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-semibold text-center"
               >
-                Open Proposal in Chrome / Safari
+                Open in Chrome / Safari
               </a>
             </div>
           </div>

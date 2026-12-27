@@ -71,6 +71,7 @@ async function waitForImages(rootEl) {
 export async function exportElementsToA4Pdf({
   elements,
   filename = "Dreamwed_Document.pdf",
+  title = "",
   backgroundColor = "#FAF8F5",
   fixedPageHeight = true,
   returnBlob = false,
@@ -124,6 +125,16 @@ export async function exportElementsToA4Pdf({
     format: "a4",
     compress: true
   });
+
+  const docTitle = title || filename.replace(/\.pdf$/i, "").replace(/_/g, " ");
+  try {
+    pdf.setProperties({
+      title: docTitle,
+      subject: "Wedding Photography Proposal",
+      author: "Dreamwed Stories",
+      creator: "Dreamwed Stories"
+    });
+  } catch {}
 
   const a4WidthMm = 210;
   const a4HeightMm = 297;
