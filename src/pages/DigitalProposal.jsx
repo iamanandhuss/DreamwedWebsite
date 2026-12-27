@@ -217,6 +217,10 @@ export default function DigitalProposal() {
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isLoadingProposal, setIsLoadingProposal] = useState(false);
   const [proposalNotFoundId, setProposalNotFoundId] = useState(null);
+  const [cloudSaveState, setCloudSaveState] = useState(""); // "" | "saving" | "saved" | "error"
+  const loadedProposalIdRef = useRef(null);
+  const autoSaveTimerRef = useRef(null);
+  const skipNextAutoSaveRef = useRef(true);
 
   const safeSetLocal = (key, value) => {
     try {
@@ -230,20 +234,46 @@ export default function DigitalProposal() {
 
   const syncProposalToCloud = async (prop) => {
     if (!prop || !prop.id) return false;
+    setCloudSaveState("saving");
     try {
+      const payload = { ...prop, updatedAt: new Date().toISOString() };
       const res = await fetch(`${getApiBase()}/api/proposals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(prop)
+        body: JSON.stringify(payload)
       });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        setCloudSaveState("error");
+        return false;
+      }
       const data = await res.json().catch(() => ({}));
-      return Boolean(data?.success);
+      const ok = Boolean(data?.success);
+      setCloudSaveState(ok && data?.persistedToCloud !== false ? "saved" : "error");
+      return ok;
     } catch (e) {
       console.warn("Could not save proposal to cloud:", e?.message);
+      setCloudSaveState("error");
       return false;
     }
   };
+
+  // Auto-save any edit made inside the proposal editor to Supabase (debounced 1.2s)
+  useEffect(() => {
+    if (!loadedProposalIdRef.current) return;
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
+    if (!proposal || !proposal.id || proposal.id !== loadedProposalIdRef.current) return;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    safeSetLocal("active_vip_proposal", proposal);
+    autoSaveTimerRef.current = setTimeout(() => {
+      syncProposalToCloud(proposal);
+    }, 1200);
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  }, [proposal]);
 
   /** Build a normalized proposal object from a Budget Tracker / Dreamwed Office record */
   const buildProposalFromBudget = (temp, fallbackClient, fallbackPrice, fallbackLoc, fallbackDate, fallbackId) => {
@@ -391,31 +421,37 @@ export default function DigitalProposal() {
       setProposalNotFoundId(null);
 
       try {
-        // 1. If a specific proposal ID was requested in the URL, fetch from backend/Supabase FIRST
-        //    so share links ALWAYS open the right proposal on any phone/browser (never stuck on Parvathy!)
-        if (targetId && !isFromTracker) {
-          setIsLoadingProposal(true);
+        // 1. Always fetch the latest cloud proposal first when targetId exists (cache-busted!)
+        //    so opening any proposal link on any browser NEVER shows a stale/cached or Parvathy proposal.
+        let cloudProposal = null;
+        if (targetId) {
+          if (!isFromTracker) setIsLoadingProposal(true);
           try {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 8000);
-            const res = await fetch(`${getApiBase()}/api/public/proposals/${encodeURIComponent(targetId)}`, {
+            const res = await fetch(`${getApiBase()}/api/public/proposals/${encodeURIComponent(targetId)}?t=${Date.now()}`, {
+              cache: "no-store",
               signal: controller.signal
             }).catch(() => null);
             clearTimeout(timer);
             if (res && res.ok) {
-              const cloudProposal = await res.json();
-              if (cloudProposal && cloudProposal.id) {
-                setProposal(normalizeProposalPhotos(cloudProposal));
-                safeSetLocal("active_vip_proposal", cloudProposal);
-                setIsLoadingProposal(false);
-                return;
-              }
+              const json = await res.json();
+              if (json && json.id) cloudProposal = json;
             }
           } catch (e) {
             console.warn("Cloud proposal fetch skipped:", e?.message);
           } finally {
             setIsLoadingProposal(false);
           }
+        }
+
+        if (cloudProposal && !isFromTracker) {
+          skipNextAutoSaveRef.current = true;
+          loadedProposalIdRef.current = cloudProposal.id;
+          setProposal(normalizeProposalPhotos(cloudProposal));
+          safeSetLocal("active_vip_proposal", cloudProposal);
+          setCloudSaveState("saved");
+          return;
         }
 
         // Check budget tracker transfer data (localStorage or Electron IPC)
@@ -453,25 +489,23 @@ export default function DigitalProposal() {
 
         let matched = null;
 
-        // If coming directly from budget tracker, always apply updated budget/crew/deliverable values while preserving saved custom photos/notes
+        // If coming directly from budget tracker: keep already-saved cloud proposal edits if present,
+        // and only create/update from budget tracker when no cloud proposal exists yet.
         if (isFromTracker && tempProposal) {
-          const existing = savedList.find(
+          const existing = cloudProposal || savedList.find(
             (p) => p.id === tempProposal.id || p.clientName?.toLowerCase() === tempProposal.clientName?.toLowerCase()
           );
           if (existing) {
             matched = {
               ...existing,
               id: tempProposal.id || existing.id,
-              clientName: tempProposal.clientName || existing.clientName,
-              price: tempProposal.price || existing.price,
-              venue: tempProposal.venue || existing.venue,
-              eventDate: tempProposal.eventDate || existing.eventDate,
-              addons: tempProposal.addons || existing.addons,
-              events: tempProposal.events || existing.events,
-              deliverables: {
-                ...(existing.deliverables || {}),
-                ...(tempProposal.deliverables || {})
-              },
+              clientName: existing.clientName || tempProposal.clientName,
+              price: existing.price || tempProposal.price,
+              venue: existing.venue || tempProposal.venue,
+              eventDate: existing.eventDate || tempProposal.eventDate,
+              addons: (existing.addons && existing.addons.length > 0) ? existing.addons : tempProposal.addons,
+              events: (existing.events && existing.events.length > 0) ? existing.events : tempProposal.events,
+              deliverables: existing.deliverables || tempProposal.deliverables,
               photos: { ...DEFAULT_PHOTOS, ...(existing.photos || {}) }
             };
           } else {
@@ -525,11 +559,15 @@ export default function DigitalProposal() {
         }
 
         if (matched) {
+          skipNextAutoSaveRef.current = true;
+          loadedProposalIdRef.current = matched.id;
           setProposal(normalizeProposalPhotos(matched));
-          if (isFromTracker) {
+          if (isFromTracker && !cloudProposal) {
             syncProposalToCloud(matched).catch(() => null);
           }
         } else {
+          skipNextAutoSaveRef.current = true;
+          loadedProposalIdRef.current = PARVATHY_SAMPLE_PROPOSAL.id;
           setProposal(normalizeProposalPhotos(PARVATHY_SAMPLE_PROPOSAL));
         }
       } catch (e) {
@@ -551,6 +589,7 @@ export default function DigitalProposal() {
   };
 
   const handleSaveProposal = async () => {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     safeSetLocal("active_vip_proposal", proposal);
     try {
       const savedList = JSON.parse(localStorage.getItem("dreamwed_vip_proposals_list") || "[]");
@@ -753,9 +792,11 @@ export default function DigitalProposal() {
 
     updatedProposal.photos = photos;
     setProposal(updatedProposal);
-    localStorage.setItem("active_vip_proposal", JSON.stringify(updatedProposal));
+    safeSetLocal("active_vip_proposal", updatedProposal);
     setPhotoPickerOpen(false);
-    showToast("🖼️ Photo updated successfully!");
+    syncProposalToCloud(updatedProposal).then((ok) => {
+      showToast(ok ? "🖼️ Photo updated & saved online!" : "🖼️ Photo updated locally (save pending)");
+    });
   };
 
   const handleCustomUpload = (e) => {
@@ -1114,9 +1155,16 @@ export default function DigitalProposal() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:pb-0">
-          {/* Edit Mode Toggle */}
+          {/* Edit Mode Toggle — auto-saves to Supabase when switching from Editing back to View! */}
           <button
-            onClick={() => setEditMode(!editMode)}
+            onClick={async () => {
+              if (editMode) {
+                await handleSaveProposal();
+                setEditMode(false);
+              } else {
+                setEditMode(true);
+              }
+            }}
             className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs shrink-0 ${
               editMode
                 ? "bg-amber-500 text-stone-950 border-amber-400 font-bold"
@@ -1124,7 +1172,7 @@ export default function DigitalProposal() {
             }`}
           >
             <Edit2 className="w-3.5 h-3.5" />
-            <span>{editMode ? "Editing" : "Edit"}</span>
+            <span>{editMode ? "Done Editing" : "Edit"}</span>
           </button>
 
           {/* Dedicated Photo Alignment Button */}
@@ -1176,10 +1224,22 @@ export default function DigitalProposal() {
           {/* Save Proposal Button */}
           <button
             onClick={handleSaveProposal}
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
+            className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0 ${
+              cloudSaveState === "error"
+                ? "bg-red-600 hover:bg-red-500"
+                : "bg-emerald-600 hover:bg-emerald-500"
+            }`}
           >
             <Save className="w-3.5 h-3.5" />
-            <span>Save</span>
+            <span>
+              {cloudSaveState === "saving"
+                ? "Saving..."
+                : cloudSaveState === "saved"
+                ? "Saved"
+                : cloudSaveState === "error"
+                ? "Retry Save"
+                : "Save"}
+            </span>
           </button>
 
           {/* Direct Download PDF */}

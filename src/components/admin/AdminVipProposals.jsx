@@ -82,14 +82,25 @@ export default function AdminVipProposals() {
       }
     }
 
-    // Merge remote cloud proposals
-    fetch(`${getApiBase()}/api/proposals`)
+    // Merge remote cloud proposals (always prefer whichever copy has the newer updatedAt timestamp!)
+    fetch(`${getApiBase()}/api/proposals?t=${Date.now()}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : []))
       .then((remoteList) => {
         if (Array.isArray(remoteList) && remoteList.length > 0) {
           const mergedMap = new Map();
-          localList.forEach((p) => { if (p?.id) mergedMap.set(p.id, p); });
-          remoteList.forEach((p) => { if (p?.id) mergedMap.set(p.id, p); });
+          const upsertNewer = (p) => {
+            if (!p?.id) return;
+            const prev = mergedMap.get(p.id);
+            if (!prev) {
+              mergedMap.set(p.id, p);
+              return;
+            }
+            const prevTime = prev.updatedAt ? new Date(prev.updatedAt).getTime() : 0;
+            const nextTime = p.updatedAt ? new Date(p.updatedAt).getTime() : 0;
+            if (nextTime >= prevTime) mergedMap.set(p.id, p);
+          };
+          localList.forEach(upsertNewer);
+          remoteList.forEach(upsertNewer);
           const merged = Array.from(mergedMap.values());
           setProposalsList(merged);
           safeSetLocal("dreamwed_vip_proposals_list", merged);
@@ -362,9 +373,13 @@ export default function AdminVipProposals() {
 
         <div className="flex items-center gap-2.5 flex-wrap">
           <a
-            href={"/proposal?id=" + activeProposal.id + "&edit=true"}
+            href={"/proposal?id=" + encodeURIComponent(activeProposal.id) + "&edit=true"}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current);
+              syncProposalToCloud(activeProposal);
+            }}
             className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold flex items-center gap-2 shadow-lg transition-all cursor-pointer"
           >
             <Edit2 className="w-4 h-4" />
@@ -373,9 +388,13 @@ export default function AdminVipProposals() {
           </a>
 
           <a
-            href={"/proposal?id=" + activeProposal.id}
+            href={"/proposal?id=" + encodeURIComponent(activeProposal.id)}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current);
+              syncProposalToCloud(activeProposal);
+            }}
             className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-sky-500 hover:from-sky-500 hover:to-sky-400 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-sky-500/20 transition-all cursor-pointer"
           >
             <Eye className="w-4 h-4" />

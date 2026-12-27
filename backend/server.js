@@ -1121,6 +1121,11 @@ app.post('/api/office/settings', (req, res) => {
 
 app.get('/api/proposals', (req, res) => {
   try {
+    res.set({
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0'
+    });
     res.json(getProposals());
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1129,6 +1134,11 @@ app.get('/api/proposals', (req, res) => {
 
 app.get('/api/public/proposals/:id', async (req, res) => {
   try {
+    res.set({
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0'
+    });
     const id = req.params.id;
     let proposal = getProposal(id);
     if (!proposal) {
