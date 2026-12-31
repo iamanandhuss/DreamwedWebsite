@@ -7,6 +7,7 @@ import {
 import { FaWhatsapp, FaInstagram, FaFacebook } from "react-icons/fa6";
 import SEO from "../components/SEO";
 import Button from "../components/ui/Button";
+import { trackViewContent, trackLead } from "../utils/metaPixel";
 
 // Local image imports for ad & Instagram consistency
 import pic1 from "../assets/images/pic1.jpeg";
@@ -559,6 +560,7 @@ const TrivandrumOffer = () => {
       });
       
       if (res.ok) {
+        trackLead({ name: selectedPackage, value: selectedPackagePrice, source: "trivandrum_offer_confirm_booking" });
         setBookingStatus("success");
         setTimeout(() => {
           setIsConfirmBookingOpen(false);
@@ -608,6 +610,7 @@ const TrivandrumOffer = () => {
       form.append("timestamp", new Date().toLocaleString());
 
       await fetch(SCRIPT_URL, { method: "POST", body: form, mode: "no-cors" });
+      trackLead({ name: "Trivandrum Offer Inquiry Form", source: "trivandrum_offer_form" });
       setStatus("success");
       setFormData({ name: "", email: "", phone: "", date: "", receptionDate: "", sameDate: true, message: "" });
       setTimeout(() => setStatus("idle"), 6000);
@@ -686,7 +689,11 @@ const TrivandrumOffer = () => {
         {/* ── DETAILS PANEL (bottom 40%) ── */}
         <div
           className="flex flex-col flex-1 px-5 pt-4 pb-5 gap-3"
-          onClick={() => { setActiveDetailPackage(pack); setCurrentSlide(0); }}
+          onClick={() => {
+            setActiveDetailPackage(pack);
+            setCurrentSlide(0);
+            trackViewContent({ name: pack.title, value: pack.offerPrice, contentId: pack.shareId });
+          }}
         >
           {/* Title block */}
           <div>
@@ -741,6 +748,7 @@ const TrivandrumOffer = () => {
           <button
             onClick={(e) => {
               e.stopPropagation();
+              trackLead({ name: pack.title, value: pack.offerPrice, contentId: pack.shareId, source: "trivandrum_offer_card_cta" });
               triggerBookingModal(pack.title, parseInt(pack.offerPrice.replace(/[^0-9]/g, "")));
             }}
             className="w-full py-3 rounded-2xl font-bold text-[11px] tracking-widest uppercase transition-all duration-300 cursor-pointer active:scale-95"
@@ -1436,6 +1444,7 @@ const TrivandrumOffer = () => {
               href="https://wa.me/919995412955?text=Hello%20Dreamwed%20Stories,%20I%20would%20like%20to%20claim%20the%20Bride%20and%20Groom%20Special%20Offer!"
               target="_blank" 
               rel="noopener noreferrer"
+              onClick={() => trackLead({ name: "Trivandrum Offer WhatsApp", source: "trivandrum_offer_whatsapp_btn" })}
               className="w-full sm:w-auto px-8 py-4 bg-[#25D366] hover:bg-[#1ebd57] text-white font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2.5 text-xs tracking-wider uppercase"
             >
               <FaWhatsapp size={18} /> Chat on WhatsApp
@@ -1456,6 +1465,7 @@ const TrivandrumOffer = () => {
         href="https://wa.me/919995412955?text=Hello%20Dreamwed%20Stories,%20I%20would%20like%20to%20claim%20the%20Bride%20and%20Groom%20Special%20Offer!"
         target="_blank" 
         rel="noopener noreferrer"
+        onClick={() => trackLead({ name: "Trivandrum Offer Floating WhatsApp", source: "trivandrum_offer_floating_whatsapp" })}
         className="fixed bottom-6 right-6 w-14 h-14 bg-[#25D366] hover:bg-[#1ebd57] hover:scale-110 active:scale-95 transition-all duration-300 rounded-full flex items-center justify-center text-white shadow-2xl z-50 animate-bounce"
         style={{ animationDuration: "3s" }}
       >
@@ -2555,6 +2565,7 @@ const TrivandrumOffer = () => {
                                   ...formData,
                                   message: messageStr
                                 });
+                                trackLead({ name: pack.title, value: finalCalculatedPrice, contentId: pack.shareId, source: "trivandrum_offer_modal_book" });
                                 setActiveDetailPackage(null);
                                 setTimeout(() => {
                                   scrollToForm();
@@ -2617,6 +2628,7 @@ const TrivandrumOffer = () => {
                           ...formData,
                           message: messageStr
                         });
+                        trackLead({ name: pack.title, value: finalCalculatedPrice, contentId: pack.shareId, source: "trivandrum_offer_modal_secure_slot" });
                         setActiveDetailPackage(null);
                         setTimeout(() => {
                           scrollToForm();

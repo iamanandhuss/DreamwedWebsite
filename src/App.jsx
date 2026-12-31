@@ -1,4 +1,5 @@
-import React, { useEffect, Suspense, lazy } from 'react';
+import React, { useEffect, useRef, Suspense, lazy } from 'react';
+import { trackPageView } from './utils/metaPixel';
 import { BrowserRouter, HashRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
@@ -131,9 +132,21 @@ const AnimatedRoutes = () => {
 
 const AppContent = () => {
   const location = useLocation();
+  const isFirstRender = useRef(true);
   const isPortalPath = ["/my-booking", "/admin", "/editor", "/designer", "/ai-search", "/groom/bride", "/grrom/bride", "/groom-bride", "/proposal", "/gallery", "/album"].some(path => 
     location.pathname.startsWith(path)
   );
+
+  // Fire Meta Pixel PageView on React Router route transitions (skip initial mount already fired by index.html)
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    if (!isPortalPath) {
+      trackPageView();
+    }
+  }, [location.pathname, location.search]);
 
   return (
     <div className="flex flex-col min-h-screen">

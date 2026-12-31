@@ -5,6 +5,7 @@ import { FaInstagram, FaFacebook } from 'react-icons/fa6';
 import SectionHeader from '../components/ui/SectionHeader';
 import Button from '../components/ui/Button';
 import SEO from '../components/SEO';
+import { trackLead } from '../utils/metaPixel';
 
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzy15y5t2F5uM9NiYPimHvlS6xDw2N1Z5oTHF3SQnR6AI_fxo6y6mhIepsUj-kav31g/exec";
 
@@ -35,6 +36,7 @@ const Contact = () => {
       // Since we use no-cors, we won't get a proper response object
       // but if the fetch doesn't throw, it's usually successful
       setStatus('success');
+      trackLead({ name: 'Contact Page Inquiry', category: 'Inquiry', source: 'contact_form' });
       setFormData({ name: '', email: '', phone: '', date: '', message: '' });
       setTimeout(() => setStatus('idle'), 5000);
     } catch (error) {

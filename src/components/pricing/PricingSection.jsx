@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, X, Gift, Sparkles, Heart, Tag, Camera, Plane, Lock, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import Button from "../ui/Button";
+import { trackViewContent, trackLead, trackContact } from "../../utils/metaPixel";
 
 const weddingPlans = [
   {
@@ -465,6 +466,7 @@ const PricingSection = () => {
 
   const handleShare = (e, plan) => {
     e.stopPropagation();
+    trackContact({ name: plan?.title, value: plan?.price, source: "package_whatsapp_share" });
     const shareUrl = `${window.location.origin}/packages?pkg=${plan.shareId}`;
     const featuresList = plan.features ? plan.features.map(f => `• ${f}`).join('\n') : "";
     const offerText = plan.preweddingOffer || plan.tag || "";
@@ -540,7 +542,11 @@ const PricingSection = () => {
       ? allFeatures.slice(1, 5)
       : allFeatures.slice(0, 4);
     const extraCount  = Math.max(0, allFeatures.length - chipFeatures.length);
-    const openModal   = () => { setActivePlan(plan); setCurrentSlide(0); };
+    const openModal   = () => {
+      setActivePlan(plan);
+      setCurrentSlide(0);
+      trackViewContent({ name: plan.title, value: plan.price, contentId: plan.shareId });
+    };
     const currentImgIndex = cardSlideIndexes[plan.shareId] || 0;
 
     return (
@@ -697,7 +703,10 @@ const PricingSection = () => {
             href={getWhatsAppBookingUrl(plan)}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              trackLead({ name: plan.title, value: plan.price, contentId: plan.shareId, source: "packages_card_book_now" });
+            }}
             className="w-full py-3.5 rounded-2xl font-bold text-[14px] tracking-wide text-center transition-all duration-300 active:scale-[0.97] hover:bg-[#2e2e2b] block shadow-lg hover:shadow-xl select-none"
             style={{ background: "#191917", color: "#ffffff" }}
           >
@@ -853,6 +862,7 @@ const PricingSection = () => {
                     href={`https://wa.me/919995412955?text=${encodeURIComponent(`Hello Dreamwed Stories! 👋\n\nI would like to book the add-on: *${addon.title}* (${addon.price}).\n\nPlease let me know availability and how to proceed!`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackLead({ name: addon.title, category: "Add-on", value: addon.price, contentId: addon.shareId, source: "packages_addon_book" })}
                     className="mt-8 py-3 w-full rounded-[16px] border border-white/10 text-white hover:bg-[#C8B28B] hover:text-white hover:border-[#C8B28B] transition-all text-center text-xs font-bold uppercase tracking-wider block"
                   >
                     Book This Pack
@@ -879,6 +889,7 @@ const PricingSection = () => {
               href={`https://wa.me/919995412955?text=${encodeURIComponent(`Hello Dreamwed Stories! 👋\n\nI would like to lock in current promo rates with the ₹5,000 date reservation.\n\nPlease share the details to secure my date!`)}`}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackLead({ name: "Date Reservation Lock", category: "Reservation", value: 5000, source: "packages_lock_rate_cta" })}
               className="inline-flex items-center gap-2 px-8 py-4 rounded-[16px] bg-[#C8B28B] hover:bg-[#B79F78] text-black text-xs uppercase tracking-widest font-bold transition-all shadow-[0_10px_25px_rgba(169,146,104,0.2)] hover:scale-[1.02]"
             >
               Secure My Promo Rates Now <ArrowRight size={14} />
@@ -1303,7 +1314,10 @@ const PricingSection = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full py-3.5 rounded-2xl text-center text-xs uppercase tracking-widest font-bold select-none block transition-all active:scale-95 shadow-lg hover:opacity-95"
-                    onClick={() => setActivePlan(null)}
+                    onClick={() => {
+                      trackLead({ name: activePlan.title, value: activePlan.price, contentId: activePlan.shareId, source: "packages_modal_book_now" });
+                      setActivePlan(null);
+                    }}
                     style={{ background: "#191917", color: "#ffffff" }}
                   >
                     Book Now — {activePlan.price}/-

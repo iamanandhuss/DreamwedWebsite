@@ -6,6 +6,7 @@ import Button from '../components/ui/Button';
 import SEO from '../components/SEO';
 import customServiceImgFallback from '../assets/images/new_portrait_3.jpg';
 import { getMediaUrl } from '../data/websiteMedia';
+import { trackViewContent, trackLead } from '../utils/metaPixel';
 
 const customServiceImg = getMediaUrl('services.customServiceImg', customServiceImgFallback);
 
@@ -416,6 +417,7 @@ const Services = () => {
         onClick={() => {
           setActivePlan(plan);
           setCurrentSlide(0);
+          trackViewContent({ name: plan.title, value: plan.price, contentId: plan.shareId });
         }}
         className={`relative bg-white p-8 md:p-10 rounded-[40px] shadow-sm hover:shadow-2xl transition-all duration-700 border border-transparent cursor-pointer group flex flex-col justify-between ${isSpecial ? 'border-zinc-200 shadow-lg' : ''}`}
       >
@@ -1057,7 +1059,10 @@ const Services = () => {
                       rel="noopener noreferrer"
                       variant="primary"
                       className="w-full py-4 rounded-2xl text-center text-xs uppercase tracking-widest font-bold select-none"
-                      onClick={() => setActivePlan(null)}
+                      onClick={() => {
+                        trackLead({ name: plan.title, value: plan.price, contentId: plan.shareId, source: "services_modal_book_now" });
+                        setActivePlan(null);
+                      }}
                     >
                       Book Now 🌟
                     </Button>
